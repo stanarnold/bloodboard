@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: Bloodboard |cffc41e3a(Team Guys)|r
+## Notes: World PvP kill tracker and daily top-killers board for Team Guys. Made by Sadboize.
+## Author: Sadboize
+## Version: @project-version@
+## SavedVariables: BloodboardDB
+## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
+## AddonCompartmentFunc: Bloodboard_Toggle
+## AddonCompartmentFuncOnEnter: Bloodboard_CompartmentEnter
+## AddonCompartmentFuncOnLeave: Bloodboard_CompartmentLeave
+
+Core.lua
+Comm.lua
+Achievements.lua
+UI.lua

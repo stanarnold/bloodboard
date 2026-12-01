@@ -1,0 +1,10 @@
+# CurseForge automatic packaging
+# https://support.curseforge.com/support/solutions/articles/9000197281-automatic-packaging
+package-as: Bloodboard
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - assets

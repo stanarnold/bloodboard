@@ -1,0 +1,55 @@
+# Bloodboard
+
+A world PvP kill tracker for WoW: Forever. It records your kills outside battlegrounds and arenas, shares them with your guild, and keeps a top-killers board for each day.
+
+## Install
+Copy the `Bloodboard` folder to `World of Warcraft\_forever_\Interface\AddOns\`. Your Forever install folder may have a different name. Every guildmate who wants to appear on the board needs the addon too.
+
+## Use
+- `/bboard`: open or close the board. You can also open it from the minimap AddOns menu.
+- `/bboard post [n]`: post today's top n killers to guild chat (5 if you leave out n).
+- `/bboard sync`: ask your guildmates for today's board.
+- `/bboard share`: turn sharing your kills with the guild on or off.
+- `/bboard chat`, or the checkbox in the window: post your killing blows in guild chat. This is on by default. Kills from one fight go out together once you leave combat.
+- `/bboard rate <seconds>`: the minimum gap between guild announcements, from 0 to 600 seconds. 0 means once per fight. The default is 30.
+- `/bboard testchat`: send a test message to guild chat.
+
+The game blocks addons from posting chat messages while you are in combat. Kill announcements wait until you leave combat, then post.
+- `/bboard feed`: turn the chat messages for guildmates' kills on or off.
+- `/bboard stats`, or the **My stats** button: open the stats panel. It shows today's and lifetime kills, honor, deaths and K/D, the players you kill most, the players who kill you most, and your recent deaths.
+- `/bboard party`, or the checkbox in the window: post your killing blows in party or raid chat while you're grouped. This is on by default.
+- `/bboard kbonly`, or the "Only announce my killing blows" checkbox: when on (the default), only your killing blows are announced. When off, HKs and assists are announced too.
+
+## How it counts
+- **Killing blows (KBs)** come from `PARTY_KILL` when you or your pet land the final hit on a player. The board ranks by KBs.
+- **Honorable kills (HKs)** come from `CHAT_MSG_COMBAT_HONOR_GAIN`, which also covers assists. HKs break ties.
+- **Assists** are kills of enemy players you were fighting where you got neither the killing blow nor honor, such as gray targets someone else finished. "Fighting" means that while you were in combat, the enemy was your target, focus or mouseover, or was targeting you. You also have to see them die, through your target or their nameplate. This is a best guess because the combat log is closed.
+- Nothing is counted inside battlegrounds or arenas.
+- Each day runs midnight to midnight on the server's clock, the same time as the in-game calendar, so the whole guild shares one reset time.
+
+Forever runs on the Midnight client, which blocks addons from reading the combat log. That's why kills come from the two events above.
+
+## Achievements
+Bloodboard calls out multi-kills (Double Kill up to Massacre), kill streaks (Killing Spree at 3 up to Legendary at 30), First Blood, Revenge, and taking the lead on the guild board. Each callout shows in big text and is spoken aloud.
+
+- Each callout plays a sound file from the `Sounds` folder if one exists. Otherwise WoW's built-in text-to-speech reads it. `Sounds\README.txt` lists the file names.
+- `/bboard voice` turns the voice on or off. The window also has a checkbox for this, plus a **Test** button.
+- `/bboard voice list` shows the text-to-speech voices, and `/bboard voice <number>` picks one.
+- `/bboard voice test <name>` plays a callout, for example `/bboard voice test triplekill`. `/bboard voice test all` plays every callout in a row.
+- Each callout starts with one of WoW's original orc battle cries, such as the charge shout, a cheer, a taunt, a laugh or "Congratulations!". `/bboard voice cry` turns the battle cries on or off.
+- `/bboard voice cries` plays every available cry with its name. `/bboard voice male` or `female` switches the orc voice.
+- `/bboard voice set <callout> <cry>` picks the cry for one callout, for example `/bboard voice set firstblood charge`. Use `off` for no cry or `default` to undo it.
+- `/bboard voice volume 0-100` and `/bboard voice speed -10-10` change how the voice sounds.
+- `/bboard voice screen` turns the big on-screen text on or off.
+- `/bboard voice sounds` lists the sound file names.
+
+## Deaths
+When you die outside battlegrounds and arenas, Bloodboard records who killed you. It gets the killer from Blizzard's death recap when the game allows it. Otherwise it uses the enemy player who was targeting you most recently. Deaths with no enemy player nearby, such as to mobs or falling, aren't recorded.
+
+## Guild sync
+Messages use the addon prefix `BLDBRD` on the GUILD channel. Each count is merged by keeping the higher number, so a repeated or out-of-order message never counts a kill twice. When you log in, the addon asks for today's board. A random guildmate who has the addon answers, so the board fills in even for kills made while you were offline.
+
+## Known limits
+- Kills only count for people running the addon.
+- Sync trusts guildmates, so anyone with an edited copy could inflate a count.
+- If GUIDs or chat text are hidden as "secret" values, the addon skips that event. On Forever this can happen in some situations.
