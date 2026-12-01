@@ -43,6 +43,15 @@ Bloodboard calls out multi-kills (Double Kill up to Massacre), kill streaks (Kil
 - `/bboard voice screen` turns the big on-screen text on or off.
 - `/bboard voice sounds` lists the sound file names.
 
+## Targeted warning
+While an enemy player has you targeted, a small eye icon appears near the top-middle of your screen. It shows a count when several enemies are targeting you. Hover over it to see who they are. When a new enemy targets you, you hear a soft ping, at most once every few seconds.
+
+- `/bboard eye` turns the warning on or off. The window also has a checkbox for this, plus a **Move** button.
+- `/bboard eye sound` turns the ping on or off.
+- `/bboard eye move` lets you drag the eye to a new spot. `/bboard eye lock` saves the position, and `/bboard eye reset` puts it back where it started.
+
+Only enemies your client can see are checked: your target, focus, mouseover and visible nameplates.
+
 ## Deaths
 When you die outside battlegrounds and arenas, Bloodboard records who killed you. It gets the killer from Blizzard's death recap when the game allows it. Otherwise it uses the enemy player who was targeting you most recently. Deaths with no enemy player nearby, such as to mobs or falling, aren't recorded.
 

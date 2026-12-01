@@ -12,4 +12,5 @@
 Core.lua
 Comm.lua
 Achievements.lua
+Targeted.lua
 UI.lua

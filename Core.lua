@@ -29,6 +29,8 @@ local DEFAULTS = {
     achievements = true,  -- multi-kill / streak / first blood / revenge callouts
     achVoice     = true,  -- speak them (custom Sounds\*.ogg, else text-to-speech)
     achScreen    = true,  -- show them in big text mid-screen
+    targetWarn   = true,  -- eye icon while enemy players have me targeted
+    targetSound  = true,  -- soft ping when a new enemy targets me
     achCry       = true,  -- play an orc battle cry before each callout
     voiceRate    = 0,     -- text-to-speech speed, -10 to 10
     voiceVolume  = 100,   -- text-to-speech volume, 0 to 100
@@ -1424,6 +1426,7 @@ local function Help()
     print("  /bboard chat         - toggle posting your kills in guild chat")
     print("  /bboard rate <sec>   - minimum seconds between guild announcements (0-600, default 30)")
     print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
+    print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")
@@ -1478,6 +1481,8 @@ SlashCmdList.BLOODBOARD = function(input)
         BB:Print("Today: %d KBs, %d HKs, %d assists, %d honor, %d deaths. Lifetime: %d KBs, %d HKs, %d assists, %d honor, %d deaths.",
             kb, hk, as, honorToday, BB:DeathsToday(), L.kb, L.hk, L.as or 0, L.honor or 0, L.deaths or 0)
         BB.UI:ToggleStats()
+    elseif cmd == "eye" or cmd == "targeted" then
+        BB.Targeted:Command(arg)
     elseif cmd == "voice" or cmd == "ach" then
         local sub2, rest = arg:match("^(%S*)%s*(.-)$")
         if sub2 == "" or sub2 == "on" or sub2 == "off" then

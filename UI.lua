@@ -28,7 +28,7 @@ end
 function UI:Build()
     if self.frame then return end
     local f = CreateFrame("Frame", "BloodboardFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(360, 562)
+    f:SetSize(360, 584)
     f:SetPoint("CENTER")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -40,7 +40,7 @@ function UI:Build()
     tinsert(UISpecialFrames, "BloodboardFrame")   -- Escape closes it
     f.TitleText:SetText("Bloodboard |cffc41e3a·|r " .. BB.GUILD)
     local credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    credit:SetPoint("BOTTOMRIGHT", -16, 130)   -- gap between recent kills and the options
+    credit:SetPoint("BOTTOMRIGHT", -16, 152)   -- gap between recent kills and the options
     credit:SetText("by " .. BB.AUTHOR)
     self.frame = f
 
@@ -81,6 +81,23 @@ function UI:Build()
     for i = 1, FEED_ROWS do
         self.feed[i] = Line(f, "GameFontHighlightSmall", 18, -290 - (i - 1) * 15, 320)
     end
+
+    -- Targeted warning
+    local tcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    tcb:SetSize(22, 22)
+    tcb:SetPoint("BOTTOMLEFT", 12, 126)
+    tcb.label = tcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tcb.label:SetPoint("LEFT", tcb, "RIGHT", 2, 0)
+    tcb.label:SetText("Show an eye when enemies target me")
+    tcb:SetScript("OnClick", function(btn) BB.Targeted:SetEnabled(btn:GetChecked()) end)
+    self.targetToggle = tcb
+    local mv = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    mv:SetSize(48, 20)
+    mv:SetPoint("BOTTOMRIGHT", -14, 127)
+    mv:SetText("Move")
+    mv:SetScript("OnClick", function()
+        BB.Targeted:Command(BB.db.settings.eyeUnlocked and "lock" or "move")
+    end)
 
     -- Achievement voice-over
     local vcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -163,6 +180,7 @@ function UI:Refresh()
     self.groupToggle:SetChecked(BB.db.settings.groupChat)
     self.kbOnlyToggle:SetChecked(BB.db.settings.kbOnly)
     self.voiceToggle:SetChecked(BB.db.settings.achVoice ~= false)
+    self.targetToggle:SetChecked(BB.db.settings.targetWarn ~= false)
     self:RefreshStats()
     self.dayText:SetText((viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or day) .. "  |cff808080(" .. day .. " server time)|r")
 
@@ -210,7 +228,7 @@ function UI:BuildStats()
     if self.stats then return end
     self:Build()
     local p = CreateFrame("Frame", "BloodboardStatsFrame", self.frame, "BasicFrameTemplateWithInset")
-    p:SetSize(300, 562)
+    p:SetSize(300, 584)
     p:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0)
     p:Hide()
     p.TitleText:SetText("My PvP stats")
