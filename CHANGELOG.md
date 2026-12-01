@@ -1,3 +1,7 @@
+## Bloodboard 1.17.3
+
+- First release built automatically from the GitHub repository. No gameplay changes since 1.17.2.
+
 ## Bloodboard 1.17.2
 
 ### Changes
