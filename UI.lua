@@ -28,7 +28,7 @@ end
 function UI:Build()
     if self.frame then return end
     local f = CreateFrame("Frame", "BloodboardFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(360, 584)
+    f:SetSize(360, 606)
     f:SetPoint("CENTER")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -40,7 +40,7 @@ function UI:Build()
     tinsert(UISpecialFrames, "BloodboardFrame")   -- Escape closes it
     f.TitleText:SetText("Bloodboard |cffc41e3a·|r " .. BB.GUILD)
     local credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    credit:SetPoint("BOTTOMRIGHT", -16, 152)   -- gap between recent kills and the options
+    credit:SetPoint("BOTTOMRIGHT", -16, 174)   -- gap between recent kills and the options
     credit:SetText("by " .. BB.AUTHOR)
     self.frame = f
 
@@ -81,6 +81,16 @@ function UI:Build()
     for i = 1, FEED_ROWS do
         self.feed[i] = Line(f, "GameFontHighlightSmall", 18, -290 - (i - 1) * 15, 320)
     end
+
+    -- Honor mode
+    local hcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+    hcb:SetSize(22, 22)
+    hcb:SetPoint("BOTTOMLEFT", 12, 148)
+    hcb.label = hcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hcb.label:SetPoint("LEFT", hcb, "RIGHT", 2, 0)
+    hcb.label:SetText("Honor mode: only count kills that give honor")
+    hcb:SetScript("OnClick", function(btn) BB:SetHonorOnly(btn:GetChecked()) end)
+    self.honorToggle = hcb
 
     -- Targeted warning
     local tcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
@@ -181,6 +191,7 @@ function UI:Refresh()
     self.kbOnlyToggle:SetChecked(BB.db.settings.kbOnly)
     self.voiceToggle:SetChecked(BB.db.settings.achVoice ~= false)
     self.targetToggle:SetChecked(BB.db.settings.targetWarn ~= false)
+    self.honorToggle:SetChecked(BB.db.settings.honorOnly == true)
     self:RefreshStats()
     self.dayText:SetText((viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or day) .. "  |cff808080(" .. day .. " server time)|r")
 
@@ -204,8 +215,9 @@ function UI:Refresh()
     local kb, hk, as = BB:MyToday()
     local myRank
     for i, e in ipairs(BB:Ranked()) do if e.name == me then myRank = i break end end
-    self.mine:SetText(string.format("You today: %d KBs, %d HKs, %d asst, %d honor%s",
-        kb, hk, as, (BB.db.honor or {})[BB.Today()] or 0, myRank and ("  (#" .. myRank .. ")") or ""))
+    self.mine:SetText(string.format("You today: %d KBs, %d HKs, %d asst, %d honor%s%s",
+        kb, hk, as, (BB.db.honor or {})[BB.Today()] or 0, myRank and ("  (#" .. myRank .. ")") or "",
+        BB.db.settings.honorOnly and "  |cffc9a24a[honor]|r" or ""))
 
     for i = 1, FEED_ROWS do
         local e = BB.db.feed[i]
@@ -228,7 +240,7 @@ function UI:BuildStats()
     if self.stats then return end
     self:Build()
     local p = CreateFrame("Frame", "BloodboardStatsFrame", self.frame, "BasicFrameTemplateWithInset")
-    p:SetSize(300, 584)
+    p:SetSize(300, 606)
     p:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0)
     p:Hide()
     p.TitleText:SetText("My PvP stats")

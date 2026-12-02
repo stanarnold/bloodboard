@@ -29,6 +29,7 @@ local DEFAULTS = {
     achievements = true,  -- multi-kill / streak / first blood / revenge callouts
     achVoice     = true,  -- speak them (custom Sounds\*.ogg, else text-to-speech)
     achScreen    = true,  -- show them in big text mid-screen
+    honorOnly    = false, -- honor mode: count only kills that give honor
     targetWarn   = true,  -- eye icon while enemy players have me targeted
     targetSound  = true,  -- soft ping when a new enemy targets me
     achCry       = true,  -- play an orc battle cry before each callout
@@ -530,7 +531,39 @@ function BB:GroupPetOn(name)
 end
 
 -- Shared by PARTY_KILL and by pet kills (which Forever doesn't send PARTY_KILL for)
-function BB:CountKillingBlow(victim, classFile, level, viaPet)
+-- Honor mode: a killing blow counts only once honor arrives for that victim.
+-- The game sends the honor message about a second after the kill, so the
+-- killing blow waits up to HONOR_WAIT seconds; without honor it's dropped.
+local HONOR_WAIT = 4
+local pendingKB = {}   -- victim name -> { class, level, viaPet, t }
+
+-- honorConfirmed: the caller already has honor for this kill (paths driven by
+-- the honor message itself), so honor mode doesn't need to wait.
+function BB:CountKillingBlow(victim, classFile, level, viaPet, honorConfirmed)
+    if not self.db.settings.honorOnly or honorConfirmed then
+        return self:DoCountKillingBlow(victim, classFile, level, viaPet)
+    end
+    pendingKB[victim] = { class = classFile, level = level, viaPet = viaPet, t = GetTime() }
+    self:Log("  honor mode: killing blow on %s waits for honor", victim)
+    C_Timer.After(HONOR_WAIT, function()
+        local p = pendingKB[victim]
+        if p and GetTime() - p.t >= HONOR_WAIT - 0.1 then
+            pendingKB[victim] = nil
+            BB:Log("  honor mode: no honor for %s - killing blow not counted", victim)
+            BB:Print("|cff808080No honor for %s - not counted (honor mode).|r", victim)
+        end
+    end)
+end
+
+-- Honor just arrived for this victim: count a killing blow that was waiting on it
+function BB:ReleasePendingKB(victim)
+    local p = victim and pendingKB[victim]
+    if not p then return end
+    pendingKB[victim] = nil
+    self:DoCountKillingBlow(victim, p.class, p.level, p.viaPet)
+end
+
+function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
     local zone = self:Zone()
     if not level then
         local c = levelByName[victim]
@@ -670,7 +703,7 @@ function BB:CreditNoEventKill(name, classFile, honor)
         p.used = now
         if self.lastEnemyTarget and self.lastEnemyTarget.name == p.name then self.lastEnemyTarget.used = now end
         self:Log("  no PARTY_KILL; my pet was attacking %s - counting as my pet's killing blow", p.name)
-        self:CountKillingBlow(p.name, p.class or classFile, nil, true)
+        self:CountKillingBlow(p.name, p.class or classFile, nil, true, true)
         self:CreditHK(p.name, p.class or classFile, honor)
         return
     end
@@ -689,7 +722,7 @@ function BB:CreditNoEventKill(name, classFile, honor)
         local cls = classFile or (t and t.name == victim and t.class) or nil
         if t and t.name == victim then t.used = now end
         self:Log("  no PARTY_KILL; %s and fighting %s - counting as my killing blow", IsInGroup() and "my target" or "solo", victim)
-        self:CountKillingBlow(victim, cls, nil, false)
+        self:CountKillingBlow(victim, cls, nil, false, true)
         self:CreditHK(victim, cls, honor)
         return
     end
@@ -720,6 +753,7 @@ end
 
 function BB:CreditHK(victim, classFile, honor)
     local day = BB.Today()
+    self:ReleasePendingKB(victim)
 
     if victim then recentCredit[victim] = GetTime() end
     local kb, hk, as = self:MyToday()
@@ -805,6 +839,10 @@ function BB:CountAssist(guid)
     local e = engaged[guid]
     engaged[guid] = nil
     if not e or not e.name then return end
+    if self.db.settings.honorOnly then
+        self:Log("Honor mode: assist on %s not counted (no honor)", e.name)
+        return
+    end
     local t = recentCredit[e.name]
     if self.lastAnonHK and GetTime() - self.lastAnonHK < CONFIRM_DELAY + 3 then t = self.lastAnonHK end
     if t and GetTime() - t < CONFIRM_DELAY + 3 then
@@ -1277,6 +1315,13 @@ function BB:SetGuildRate(seconds)
     self:Refresh()
 end
 
+function BB:SetHonorOnly(on)
+    self.db.settings.honorOnly = on and true or false
+    if not on then wipe(pendingKB) end
+    self:Print("Honor mode: %s", on and "|cff00ff00on|r - only kills that give honor count" or "|cffff0000off|r - all kills count")
+    self:Refresh()
+end
+
 function BB:SetKBOnly(on)
     self.db.settings.kbOnly = on and true or false
     self:Print("Announce only killing blows: %s", on and "|cff00ff00on|r" or "|cffff0000off|r (HKs and assists are announced too)")
@@ -1468,6 +1513,7 @@ local function Help()
     print("  /bboard rate <sec>   - minimum seconds between guild announcements (0-600, default 30)")
     print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
+    print("  /bboard honor        - honor mode: count only kills that give honor")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")
@@ -1522,6 +1568,8 @@ SlashCmdList.BLOODBOARD = function(input)
         BB:Print("Today: %d KBs, %d HKs, %d assists, %d honor, %d deaths. Lifetime: %d KBs, %d HKs, %d assists, %d honor, %d deaths.",
             kb, hk, as, honorToday, BB:DeathsToday(), L.kb, L.hk, L.as or 0, L.honor or 0, L.deaths or 0)
         BB.UI:ToggleStats()
+    elseif cmd == "honor" then
+        BB:SetHonorOnly(not s.honorOnly)
     elseif cmd == "eye" or cmd == "targeted" then
         BB.Targeted:Command(arg)
     elseif cmd == "voice" or cmd == "ach" then

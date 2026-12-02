@@ -2,6 +2,7 @@
 
 ### New
 - **Targeted warning.** A small eye icon appears on screen while enemy players have you targeted, with a count and a hover list of who they are. You also hear a soft ping when a new enemy targets you. Turn it off, mute the ping, or move the icon with `/bboard eye` or the checkbox and **Move** button in the window.
+- **Honor mode.** Turn it on to count only kills that give honor. Killing blows that give no honor are dropped, and assists aren't counted. Use the checkbox in the window or `/bboard honor`.
 
 ### Fixes
 - Kills by summoned helpers that aren't your pet, such as the Emerald Dragon Whelp from Dragon's Call, now count as your killing blows. In a group, they count only when the victim was your own target and no groupmate's pet was attacking them.

@@ -25,6 +25,7 @@ The game blocks addons from posting chat messages while you are in combat. Kill 
 - **Honorable kills (HKs)** come from `CHAT_MSG_COMBAT_HONOR_GAIN`, which also covers assists. HKs break ties.
 - **Assists** are kills of enemy players you were fighting where you got neither the killing blow nor honor, such as gray targets someone else finished. "Fighting" means that while you were in combat, the enemy was your target, focus or mouseover, or was targeting you. You also have to see them die, through your target or their nameplate. This is a best guess because the combat log is closed.
 - Nothing is counted inside battlegrounds or arenas.
+- **Honor mode** (off by default): only kills that give honor count. A killing blow counts once its honor arrives, and is dropped if none does, for example on a gray-level player or one you've killed too often recently. Assists aren't counted in honor mode. HKs and deaths count as usual. Turn it on with the checkbox in the window or `/bboard honor`.
 - Each day runs midnight to midnight on the server's clock, the same time as the in-game calendar, so the whole guild shares one reset time.
 
 Forever runs on the Midnight client, which blocks addons from reading the combat log. That's why kills come from the two events above.
