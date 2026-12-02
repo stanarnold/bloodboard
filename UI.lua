@@ -28,7 +28,7 @@ end
 function UI:Build()
     if self.frame then return end
     local f = CreateFrame("Frame", "BloodboardFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(360, 606)
+    f:SetSize(360, 624)
     f:SetPoint("CENTER")
     f:SetMovable(true)
     f:EnableMouse(true)
@@ -54,15 +54,27 @@ function UI:Build()
     self.dayText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     self.dayText:SetPoint("TOP", 0, -33)
 
-    -- Column headers
-    local h1 = Line(f, "GameFontNormalSmall", 18, -58, 200); h1:SetText("#   Killer")
-    local h2 = Line(f, "GameFontNormalSmall", 200, -58, 45, "RIGHT"); h2:SetText("KBs")
-    local h3 = Line(f, "GameFontNormalSmall", 245, -58, 45, "RIGHT"); h3:SetText("HKs")
-    local h4 = Line(f, "GameFontNormalSmall", 290, -58, 45, "RIGHT"); h4:SetText("Asst")
+    -- Board tabs: All kills / Honor
+    self.tab = BB.db.settings.honorOnly and "honor" or "all"
+    local function Tab(key, label, x)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(110, 20); b:SetPoint("TOP", x, -52)
+        b.label = label
+        b:SetScript("OnClick", function() UI.tab = key; UI:Refresh() end)
+        return b
+    end
+    self.tabAll = Tab("all", "All kills", -58)
+    self.tabHonor = Tab("honor", "Honor", 58)
+
+    -- Column headers (their text depends on the tab)
+    local h1 = Line(f, "GameFontNormalSmall", 18, -76, 200); h1:SetText("#   Killer")
+    self.h2 = Line(f, "GameFontNormalSmall", 200, -76, 45, "RIGHT")
+    self.h3 = Line(f, "GameFontNormalSmall", 245, -76, 45, "RIGHT")
+    self.h4 = Line(f, "GameFontNormalSmall", 290, -76, 45, "RIGHT")
 
     self.rows = {}
     for i = 1, ROWS do
-        local y = -74 - (i - 1) * 16
+        local y = -92 - (i - 1) * 16
         self.rows[i] = {
             name = Line(f, i <= 3 and "GameFontHighlight" or "GameFontHighlightSmall", 18, y, 180),
             kb   = Line(f, "GameFontHighlightSmall", 200, y, 45, "RIGHT"),
@@ -70,16 +82,16 @@ function UI:Build()
             as   = Line(f, "GameFontHighlightSmall", 290, y, 45, "RIGHT"),
         }
     end
-    self.empty = Line(f, "GameFontDisableSmall", 18, -74, 320, "CENTER")
+    self.empty = Line(f, "GameFontDisableSmall", 18, -92, 320, "CENTER")
 
     -- My stats
-    self.mine = Line(f, "GameFontNormalSmall", 18, -244, 320)
+    self.mine = Line(f, "GameFontNormalSmall", 18, -262, 320)
 
     -- Guild feed
-    local fh = Line(f, "GameFontNormal", 18, -270, 320); fh:SetText("Recent kills")
+    local fh = Line(f, "GameFontNormal", 18, -288, 320); fh:SetText("Recent kills")
     self.feed = {}
     for i = 1, FEED_ROWS do
-        self.feed[i] = Line(f, "GameFontHighlightSmall", 18, -290 - (i - 1) * 15, 320)
+        self.feed[i] = Line(f, "GameFontHighlightSmall", 18, -308 - (i - 1) * 15, 320)
     end
 
     -- Honor mode
@@ -88,7 +100,7 @@ function UI:Build()
     hcb:SetPoint("BOTTOMLEFT", 12, 148)
     hcb.label = hcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hcb.label:SetPoint("LEFT", hcb, "RIGHT", 2, 0)
-    hcb.label:SetText("Honor mode: only count kills that give honor")
+    hcb.label:SetText("Honor mode: only announce kills that give honor")
     hcb:SetScript("OnClick", function(btn) BB:SetHonorOnly(btn:GetChecked()) end)
     self.honorToggle = hcb
 
@@ -169,7 +181,7 @@ function UI:Build()
     local stats = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     stats:SetSize(106, 22); stats:SetPoint("BOTTOM", 0, 12); stats:SetText("My stats")
     stats:SetScript("OnClick", function() UI:ToggleStats() end)
-    post:SetScript("OnClick", function() BB:PostToGuild(5) end)
+    post:SetScript("OnClick", function() BB:PostToGuild(5, UI.tab) end)
     local sync = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     sync:SetSize(106, 22); sync:SetPoint("BOTTOMRIGHT", -14, 12); sync:SetText("Sync")
     sync:SetScript("OnClick", function()
@@ -195,7 +207,16 @@ function UI:Refresh()
     self:RefreshStats()
     self.dayText:SetText((viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or day) .. "  |cff808080(" .. day .. " server time)|r")
 
-    local list = BB:Ranked(day)
+    local honorTab = self.tab == "honor"
+    self.tabAll:SetText(honorTab and self.tabAll.label or ("|cffffd100" .. self.tabAll.label .. "|r"))
+    self.tabHonor:SetText(honorTab and ("|cffffd100" .. self.tabHonor.label .. "|r") or self.tabHonor.label)
+    if honorTab then
+        self.h2:SetText("Honor"); self.h3:SetText("H.KBs"); self.h4:SetText("HKs")
+    else
+        self.h2:SetText("KBs"); self.h3:SetText("HKs"); self.h4:SetText("Asst")
+    end
+
+    local list = honorTab and BB:RankedHonor(day) or BB:Ranked(day)
     local me = BB.Me()
     for i = 1, ROWS do
         local r, e = self.rows[i], list[i]
@@ -204,12 +225,17 @@ function UI:Refresh()
             local name = BB.Colorize(e.name, BB:ClassOf(e.name))
             if e.name == me then name = name .. " |cff808080(you)|r" end
             r.name:SetText(medal .. i .. ".|r  " .. name)
-            r.kb:SetText(e.kb); r.hk:SetText(e.hk); r.as:SetText(e.as)
+            if honorTab then
+                r.kb:SetText(e.hn); r.hk:SetText(e.hkb); r.as:SetText(e.hk)
+            else
+                r.kb:SetText(e.kb); r.hk:SetText(e.hk); r.as:SetText(e.as)
+            end
         else
             r.name:SetText(""); r.kb:SetText(""); r.hk:SetText(""); r.as:SetText("")
         end
     end
-    self.empty:SetText(#list == 0 and "No kills recorded for this day yet." or "")
+    self.empty:SetText(#list == 0 and (honorTab and "No kill honor recorded for this day yet."
+        or "No kills recorded for this day yet.") or "")
 
     -- Rank of me today
     local kb, hk, as = BB:MyToday()
@@ -240,7 +266,7 @@ function UI:BuildStats()
     if self.stats then return end
     self:Build()
     local p = CreateFrame("Frame", "BloodboardStatsFrame", self.frame, "BasicFrameTemplateWithInset")
-    p:SetSize(300, 606)
+    p:SetSize(300, 624)
     p:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0)
     p:Hide()
     p.TitleText:SetText("My PvP stats")

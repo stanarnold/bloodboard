@@ -5,6 +5,10 @@
 --   T^proto^day^kb^hk^as                     my totals changed (HK credit or trivial assist)
 --   Q^proto^day                           "please send me the board for this day"
 --   B^proto^day^name:kb:hk:as,...           a slice of the board (one or more messages)
+--   H^proto^day^hn^hkb                       my kill honor and honor killing blows for the day
+--   BH^proto^day^name:hn:hkb,...             a slice of the Honor board
+-- H and BH are separate kinds so older versions, which don't know them, ignore
+-- them instead of misreading the B format.
 --
 -- Every count is merged with "highest wins", so messages can arrive in any order,
 -- twice, or from several people without double counting.
@@ -73,6 +77,10 @@ function Comm:SendKill(day, kb, hk, as, victim, classFile, zone)
     Send(table.concat({ "K", BB.PROTO, day, kb, hk, clean(victim), clean(classFile), clean(zone), as or 0 }, SEP))
 end
 
+function Comm:SendHonor(day, hn, hkb)
+    Send(table.concat({ "H", BB.PROTO, day, hn or 0, hkb or 0 }, SEP))
+end
+
 function Comm:SendTotals(day, kb, hk, as)
     Send(table.concat({ "T", BB.PROTO, day, kb, hk, as or 0 }, SEP))
 end
@@ -84,14 +92,10 @@ function Comm:RequestBoard(day, force)
     Send(table.concat({ "Q", BB.PROTO, day }, SEP))
 end
 
-function Comm:SendBoard(day)
-    local board = BB.db.days[day]
-    if not board then return end
-    local header = table.concat({ "B", BB.PROTO, day }, SEP) .. SEP
-    local parts = {}
-    local len = #header
-    for name, e in pairs(board) do
-        local item = string.format("%s:%d:%d:%d", clean(name), e.kb or 0, e.hk or 0, e.as or 0)
+local function SendSlices(kind, day, items)
+    local header = table.concat({ kind, BB.PROTO, day }, SEP) .. SEP
+    local parts, len = {}, #header
+    for _, item in ipairs(items) do
         if len + #item + 1 > MAX_LEN and #parts > 0 then
             Send(header .. table.concat(parts, ","))
             wipe(parts); len = #header
@@ -100,6 +104,20 @@ function Comm:SendBoard(day)
         len = len + #item + 1
     end
     if #parts > 0 then Send(header .. table.concat(parts, ",")) end
+end
+
+function Comm:SendBoard(day)
+    local board = BB.db.days[day]
+    if not board then return end
+    local all, honor = {}, {}
+    for name, e in pairs(board) do
+        all[#all + 1] = string.format("%s:%d:%d:%d", clean(name), e.kb or 0, e.hk or 0, e.as or 0)
+        if (e.hn or 0) > 0 or (e.hkb or 0) > 0 then
+            honor[#honor + 1] = string.format("%s:%d:%d", clean(name), e.hn or 0, e.hkb or 0)
+        end
+    end
+    SendSlices("B", day, all)
+    SendSlices("BH", day, honor)
 end
 
 -------------------------------------------------------------------------------
@@ -146,6 +164,13 @@ function Comm:OnMessage(prefix, msg, channel, sender)
         changed = BB:Merge(day, sender, f[4], f[5], f[6])
     elseif kind == "Q" then
         self:ScheduleReply(day)
+    elseif kind == "H" then
+        changed = BB:MergeHonor(day, sender, f[4], f[5])
+    elseif kind == "BH" then
+        for entry in (f[4] or ""):gmatch("[^,]+") do
+            local name, hn, hkb = entry:match("^([^:]+):(%d+):(%d+)$")
+            if name and BB:MergeHonor(day, name, hn, hkb) then changed = true end
+        end
     elseif kind == "B" then
         lastBoardSeen[day] = GetTime()
         for entry in (f[4] or ""):gmatch("[^,]+") do

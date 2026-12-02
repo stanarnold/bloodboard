@@ -374,19 +374,68 @@ function BB:MyToday()
 end
 
 function BB:SetMyToday(kb, hk, as)
-    self:Board()[BB.Me()] = { kb = kb, hk = hk, as = as }
+    local board = self:Board()
+    local e = board[BB.Me()] or {}
+    e.kb, e.hk, e.as = kb, hk, as          -- keep the honor fields (hn, hkb) as they are
+    board[BB.Me()] = e
+end
+
+-- Honor board: kill honor earned today (hn) and killing blows that gave honor (hkb)
+function BB:MyHonor()
+    local e = self:Board()[BB.Me()]
+    return e and e.hn or 0, e and e.hkb or 0
+end
+
+function BB:AddMyHonor(honor, honorKB)
+    local board = self:Board()
+    local e = board[BB.Me()] or { kb = 0, hk = 0, as = 0 }
+    e.hn = (e.hn or 0) + (honor or 0)
+    e.hkb = (e.hkb or 0) + (honorKB or 0)
+    board[BB.Me()] = e
+    return e.hn, e.hkb
+end
+
+-- Highest-wins merge for the honor fields, like Merge for the others
+function BB:MergeHonor(day, name, hn, hkb)
+    if not (day and name) or not day:match("^%d%d%d%d%-%d%d%-%d%d$") then return false end
+    if day < BB.Today(-(self.db.settings.keepDays or 30)) then return false end
+    hn, hkb = tonumber(hn) or 0, tonumber(hkb) or 0
+    if hn == 0 and hkb == 0 then return false end
+    local board = self:Board(day)
+    local e = board[name]
+    if not e then e = { kb = 0, hk = 0, as = 0 }; board[name] = e end
+    local changed = false
+    if hn > (e.hn or 0) then e.hn = hn; changed = true end
+    if hkb > (e.hkb or 0) then e.hkb = hkb; changed = true end
+    return changed
 end
 
 -- Sorted leaderboard for a day: killing blows, then honorable kills, then assists.
 function BB:Ranked(day)
     local list = {}
     for name, e in pairs(self.db.days[day or BB.Today()] or {}) do
-        list[#list + 1] = { name = name, kb = e.kb or 0, hk = e.hk or 0, as = e.as or 0 }
+        list[#list + 1] = { name = name, kb = e.kb or 0, hk = e.hk or 0, as = e.as or 0, hn = e.hn or 0, hkb = e.hkb or 0 }
     end
     table.sort(list, function(a, b)
         if a.kb ~= b.kb then return a.kb > b.kb end
         if a.hk ~= b.hk then return a.hk > b.hk end
         if a.as ~= b.as then return a.as > b.as end
+        return a.name < b.name
+    end)
+    return list
+end
+
+-- The Honor board: ranked by kill honor earned, then honor killing blows, then HKs.
+-- Players with no kill honor that day aren't listed.
+function BB:RankedHonor(day)
+    local list = {}
+    for _, e in ipairs(self:Ranked(day)) do
+        if e.hn > 0 or e.hkb > 0 then list[#list + 1] = e end
+    end
+    table.sort(list, function(a, b)
+        if a.hn ~= b.hn then return a.hn > b.hn end
+        if a.hkb ~= b.hkb then return a.hkb > b.hkb end
+        if a.hk ~= b.hk then return a.hk > b.hk end
         return a.name < b.name
     end)
     return list
@@ -536,36 +585,36 @@ function BB:GroupPetOn(name)
 end
 
 -- Shared by PARTY_KILL and by pet kills (which Forever doesn't send PARTY_KILL for)
--- Honor mode: a killing blow counts only once honor arrives for that victim.
--- The game sends the honor message about a second after the kill, so the
--- killing blow waits up to HONOR_WAIT seconds; without honor it's dropped.
+-- Honor mode never drops a kill: every killing blow is counted, for both the
+-- All kills and the Honor boards. It only holds back the celebration (the chat
+-- announcement and the callouts) until honor arrives for that victim, and
+-- skips it if none arrives within HONOR_WAIT seconds.
 local HONOR_WAIT = 4
-local pendingKB = {}   -- victim name -> { class, level, viaPet, t }
+local pendingCelebrate = {}   -- victim name -> { class, level, zone, t }
 
--- honorConfirmed: the caller already has honor for this kill (paths driven by
--- the honor message itself), so honor mode doesn't need to wait.
-function BB:CountKillingBlow(victim, classFile, level, viaPet, honorConfirmed)
-    if not self.db.settings.honorOnly or honorConfirmed then
-        return self:DoCountKillingBlow(victim, classFile, level, viaPet)
-    end
-    pendingKB[victim] = { class = classFile, level = level, viaPet = viaPet, t = GetTime() }
-    self:Log("  honor mode: killing blow on %s waits for honor", victim)
-    C_Timer.After(HONOR_WAIT, function()
-        local p = pendingKB[victim]
-        if p and GetTime() - p.t >= HONOR_WAIT - 0.1 then
-            pendingKB[victim] = nil
-            BB:Log("  honor mode: no honor for %s - killing blow not counted", victim)
-            BB:Print("|cff808080No honor for %s - not counted (honor mode).|r", victim)
-        end
-    end)
+function BB:CountKillingBlow(victim, classFile, level, viaPet)
+    return self:DoCountKillingBlow(victim, classFile, level, viaPet)
 end
 
--- Honor just arrived for this victim: count a killing blow that was waiting on it
-function BB:ReleasePendingKB(victim)
-    local p = victim and pendingKB[victim]
+-- Chat announcement + achievement callouts for one killing blow
+function BB:CelebrateKB(victim, classFile, level, zone)
+    if self:AnnounceKill("kb", victim, classFile, level, zone) and BB.ChatLocked() then
+        self:Print("|cff808080Kill announcement will post when you leave combat.|r")
+    end
+    if BB.Ach then
+        -- In honor mode, "kills today" for First Blood means honor killing blows
+        local kb = self:MyToday()
+        local count = self.db.settings.honorOnly and select(2, self:MyHonor()) or kb
+        local ok, err = pcall(BB.Ach.OnKillingBlow, BB.Ach, victim, count)
+        if not ok then self:Log("ERROR in achievements: %s", tostring(err)) end
+    end
+end
+
+function BB:ReleaseCelebration(victim)
+    local p = victim and pendingCelebrate[victim]
     if not p then return end
-    pendingKB[victim] = nil
-    self:DoCountKillingBlow(victim, p.class, p.level, p.viaPet)
+    pendingCelebrate[victim] = nil
+    self:CelebrateKB(victim, p.class, p.level, p.zone)
 end
 
 function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
@@ -593,12 +642,17 @@ function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
     if self.db.settings.shareKills then
         self:SafeSync(self.Comm.SendKill, day, kb, hk, as, victim, classFile, zone)
     end
-    if self:AnnounceKill("kb", victim, classFile, level, zone) and BB.ChatLocked() then
-        self:Print("|cff808080Kill announcement will post when you leave combat.|r")
-    end
-    if BB.Ach then
-        local ok, err = pcall(BB.Ach.OnKillingBlow, BB.Ach, victim, kb)
-        if not ok then self:Log("ERROR in achievements: %s", tostring(err)) end
+    if not self.db.settings.honorOnly then
+        self:CelebrateKB(victim, classFile, level, zone)
+    else
+        pendingCelebrate[victim] = { class = classFile, level = level, zone = zone, t = GetTime() }
+        C_Timer.After(HONOR_WAIT, function()
+            local p = pendingCelebrate[victim]
+            if p and GetTime() - p.t >= HONOR_WAIT - 0.1 then
+                pendingCelebrate[victim] = nil
+                BB:Log("  honor mode: no honor for %s - not announced", victim)
+            end
+        end)
     end
     self:Refresh()
 end
@@ -708,7 +762,7 @@ function BB:CreditNoEventKill(name, classFile, honor)
         p.used = now
         if self.lastEnemyTarget and self.lastEnemyTarget.name == p.name then self.lastEnemyTarget.used = now end
         self:Log("  no PARTY_KILL; my pet was attacking %s - counting as my pet's killing blow", p.name)
-        self:CountKillingBlow(p.name, p.class or classFile, nil, true, true)
+        self:CountKillingBlow(p.name, p.class or classFile, nil, true)
         self:CreditHK(p.name, p.class or classFile, honor)
         return
     end
@@ -727,7 +781,7 @@ function BB:CreditNoEventKill(name, classFile, honor)
         local cls = classFile or (t and t.name == victim and t.class) or nil
         if t and t.name == victim then t.used = now end
         self:Log("  no PARTY_KILL; %s and fighting %s - counting as my killing blow", IsInGroup() and "my target" or "solo", victim)
-        self:CountKillingBlow(victim, cls, nil, false, true)
+        self:CountKillingBlow(victim, cls, nil, false)
         self:CreditHK(victim, cls, honor)
         return
     end
@@ -758,14 +812,18 @@ end
 
 function BB:CreditHK(victim, classFile, honor)
     local day = BB.Today()
-    self:ReleasePendingKB(victim)
 
     if victim then recentCredit[victim] = GetTime() end
+    local kbAt = victim and recentKB[victim]
+    local wasMyKB = kbAt and GetTime() - kbAt < 5
     local kb, hk, as = self:MyToday()
     hk = hk + 1
     self:SetMyToday(kb, hk, as)
     self.db.lifetime.hk = self.db.lifetime.hk + 1
-    self:Log("  COUNTED honorable kill on %s (+%d honor)", victim or "<unseen victim>", honor or 0)
+    local hn, hkb = self:AddMyHonor(honor or 0, wasMyKB and 1 or 0)
+    if wasMyKB then self.db.lifetime.hkb = (self.db.lifetime.hkb or 0) + 1 end
+    self:Log("  COUNTED honorable kill on %s (+%d honor)%s", victim or "<unseen victim>", honor or 0,
+        wasMyKB and ", an honor killing blow" or "")
 
     -- Attach honor to my killing blow, or log the HK as a group kill
     local t = victim and recentKB[victim]
@@ -786,8 +844,10 @@ function BB:CreditHK(victim, classFile, honor)
         self:AnnounceKill("hk", victim, classFile, nil, self:Zone())
     end
 
+    if wasMyKB then self:ReleaseCelebration(victim) end
     if self.db.settings.shareKills then
         self:SafeSync(self.Comm.SendTotals, day, kb, hk, as)
+        self:SafeSync(self.Comm.SendHonor, day, hn, hkb)
     end
     self:Refresh()
 end
@@ -844,10 +904,6 @@ function BB:CountAssist(guid)
     local e = engaged[guid]
     engaged[guid] = nil
     if not e or not e.name then return end
-    if self.db.settings.honorOnly then
-        self:Log("Honor mode: assist on %s not counted (no honor)", e.name)
-        return
-    end
     local t = recentCredit[e.name]
     if self.lastAnonHK and GetTime() - self.lastAnonHK < CONFIRM_DELAY + 3 then t = self.lastAnonHK end
     if t and GetTime() - t < CONFIRM_DELAY + 3 then
@@ -1248,9 +1304,15 @@ function Flush(c)
 
     local n = #c.pending
     local kb, hk = BB:MyToday()
-    local today = BB.db.settings.kbOnly
-        and string.format("%d killing blow%s today.", kb, kb == 1 and "" or "s")
-        or string.format("Today: %d KBs, %d HKs.", kb, hk)
+    local hn = BB:MyHonor()
+    local today
+    if BB.db.settings.honorOnly then
+        today = string.format("%d kill honor today.", hn)
+    elseif BB.db.settings.kbOnly then
+        today = string.format("%d killing blow%s today.", kb, kb == 1 and "" or "s")
+    else
+        today = string.format("Today: %d KBs, %d HKs.", kb, hk)
+    end
     local msg
     if n == 1 then
         msg = string.format("%s %s. %s", BB.ChatTag(), c.pending[1], today)
@@ -1322,8 +1384,8 @@ end
 
 function BB:SetHonorOnly(on)
     self.db.settings.honorOnly = on and true or false
-    if not on then wipe(pendingKB) end
-    self:Print("Honor mode: %s", on and "|cff00ff00on|r - only kills that give honor count" or "|cffff0000off|r - all kills count")
+    if BB.UI then BB.UI.tab = on and "honor" or "all" end
+    self:Print("Honor mode: %s", on and "|cff00ff00on|r - the Honor board, and only kills that give honor are announced" or "|cffff0000off|r")
     self:Refresh()
 end
 
@@ -1351,18 +1413,29 @@ function BB:SetGroupChat(on) SetChannel("group", on) end
 local LINE_GAP = 0.7
 local postingBoard = false
 
-function BB:PostToGuild(count)
+-- which: "all" (killing blows) or "honor" (kill honor earned); defaults to the
+-- board the window shows, else honor mode's board.
+function BB:PostToGuild(count, which)
     if not IsInGuild() then self:Print("You are not in a guild."); return end
     if postingBoard then self:Print("Still posting the last report, one moment."); return end
-    local list = self:Ranked()
-    if #list == 0 then self:Print("No kills recorded today yet."); return end
+    which = which or (BB.UI and BB.UI.tab) or (self.db.settings.honorOnly and "honor" or "all")
+    local honor = which == "honor"
+    local list = honor and self:RankedHonor() or self:Ranked()
+    if #list == 0 then self:Print(honor and "No kill honor recorded today yet." or "No kills recorded today yet."); return end
 
-    local lines = { string.format("%s %s top killers today:", BB.ChatTag(), BB.GUILD) }
+    local lines = { string.format(honor and "%s %s top honor today:" or "%s %s top killers today:", BB.ChatTag(), BB.GUILD) }
     for i = 1, math.min(count or 5, #list) do
         local e = list[i]
-        local line = string.format("%d. %s - %d KB", i, e.name, e.kb)
-        if e.hk > 0 then line = line .. string.format(", %d HK", e.hk) end
-        if e.as > 0 then line = line .. string.format(", %d assists", e.as) end
+        local line
+        if honor then
+            line = string.format("%d. %s - %d honor", i, e.name, e.hn)
+            if e.hkb > 0 then line = line .. string.format(", %d KB", e.hkb) end
+            if e.hk > 0 then line = line .. string.format(", %d HK", e.hk) end
+        else
+            line = string.format("%d. %s - %d KB", i, e.name, e.kb)
+            if e.hk > 0 then line = line .. string.format(", %d HK", e.hk) end
+            if e.as > 0 then line = line .. string.format(", %d assists", e.as) end
+        end
         lines[#lines + 1] = line
     end
 
@@ -1518,7 +1591,7 @@ local function Help()
     print("  /bboard rate <sec>   - minimum seconds between guild announcements (0-600, default 30)")
     print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
-    print("  /bboard honor        - honor mode: count only kills that give honor")
+    print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")

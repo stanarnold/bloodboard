@@ -2,7 +2,8 @@
 
 ### New
 - **Targeted warning.** A small eye icon appears on screen while enemy players have you targeted, with a count and a hover list of who they are. You also hear a soft ping when a new enemy targets you. Turn it off, mute the ping, or move the icon with `/bboard eye` or the checkbox and **Move** button in the window.
-- **Honor mode.** Turn it on to count only kills that give honor. Killing blows that give no honor are dropped, and assists aren't counted. Use the checkbox in the window or `/bboard honor`. While it's on, your chat posts start with **[Bloodboard HM]**.
+- **Honor board.** A new **Honor** tab ranks your guild by kill honor earned that day, so high-level kills count for more, then by killing blows that gave honor. It syncs with your guild alongside the All kills board. **Post to guild** posts whichever tab you're viewing.
+- **Honor mode.** Opens the board on the Honor tab and only announces killing blows that gave honor. Callouts like streaks and multi-kills only count those too, and your chat posts start with **[Bloodboard HM]**. Every kill is still recorded. Use the checkbox in the window or `/bboard honor`.
 
 ### Fixes
 - Kills by summoned helpers that aren't your pet, such as the Emerald Dragon Whelp from Dragon's Call, now count as your killing blows. In a group, they count only when the victim was your own target and no groupmate's pet was attacking them.
