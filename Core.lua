@@ -472,10 +472,23 @@ function BB:OnPartyKill(attackerGUID, targetGUID)
     end
     if type(targetGUID) ~= "string" or not targetGUID:find("^Player%-") then return end
     local mine = attackerGUID == UnitGUID("player") or attackerGUID == UnitGUID("pet")
-    do
-        local vName, vClass = VictimInfo(targetGUID)
-        lastPlayerDeath = { name = BB.Norm(vName) or "Unknown", class = vClass, t = GetTime(), mine = mine }
+    local viaHelper = attackerGUID == UnitGUID("pet")
+    local vName, vClass = VictimInfo(targetGUID)
+    vName = BB.Norm(vName)
+    -- A summoned helper that isn't my pet (a Dragon's Call whelp, a totem, a
+    -- trinket guardian): the game names a creature as the killer. PARTY_KILL
+    -- only covers me and my group, so if no groupmate's pet did it, it's mine:
+    -- always when solo, and in a group when the victim was my own target.
+    if not mine and type(attackerGUID) == "string" and attackerGUID:find("^Creature%-") then
+        if not self:GroupPetGUIDs()[attackerGUID] then
+            local t = self.lastEnemyTarget
+            if not IsInGroup() or (vName and t and t.name == vName and GetTime() - t.t < 5) then
+                mine, viaHelper = true, true
+                self:Log("  killing blow by a summoned helper (%s) - counting as mine", attackerGUID:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "creature")
+            end
+        end
     end
+    lastPlayerDeath = { name = vName or "Unknown", class = vClass, t = GetTime(), mine = mine }
     if not mine then
         self:Log("  not my killing blow (honor may still credit an HK)")
         return
@@ -487,8 +500,33 @@ function BB:OnPartyKill(attackerGUID, targetGUID)
         return
     end
 
-    local victim, classFile, level = VictimInfo(targetGUID)
-    self:CountKillingBlow(BB.Norm(victim) or "Unknown", classFile, level, false)
+    local _, classFile, level = VictimInfo(targetGUID)
+    self:CountKillingBlow(vName or "Unknown", classFile or vClass, level, viaHelper)
+end
+
+-- GUIDs of my groupmates' pets, so their kills are never mistaken for mine
+function BB:GroupPetGUIDs()
+    local set = {}
+    local prefix, n = IsInRaid() and "raid" or "party", IsInRaid() and 40 or 4
+    for i = 1, n do
+        local g = UnitGUID(prefix .. i .. "pet")
+        if g and not issecret(g) then set[g] = true end
+    end
+    return set
+end
+
+-- Is any groupmate's pet attacking this player right now?
+function BB:GroupPetOn(name)
+    if not name or not IsInGroup() then return false end
+    local prefix, n = IsInRaid() and "raid" or "party", IsInRaid() and 40 or 4
+    for i = 1, n do
+        local u = prefix .. i .. "pettarget"
+        if UnitExists(u) then
+            local tn = UnitName(u)
+            if not issecret(tn) and BB.Norm(tn) == name then return true end
+        end
+    end
+    return false
 end
 
 -- Shared by PARTY_KILL and by pet kills (which Forever doesn't send PARTY_KILL for)
@@ -643,11 +681,14 @@ function BB:CreditNoEventKill(name, classFile, honor)
             if e.name == name and now - e.t < 20 then fightingThem = true break end
         end
     end
-    if fightingThem and not IsInGroup() then
+    -- In a group, only when the victim was my own target and no groupmate's pet
+    -- was on them (my pet or a summoned helper like a Dragon's Call whelp).
+    local myTarget = t and now - t.t < 5 and (not name or t.name == name)
+    if fightingThem and (not IsInGroup() or (myTarget and not self:GroupPetOn(name or t.name))) then
         local victim = name or t.name
         local cls = classFile or (t and t.name == victim and t.class) or nil
         if t and t.name == victim then t.used = now end
-        self:Log("  no PARTY_KILL; solo and fighting %s - counting as my killing blow", victim)
+        self:Log("  no PARTY_KILL; %s and fighting %s - counting as my killing blow", IsInGroup() and "my target" or "solo", victim)
         self:CountKillingBlow(victim, cls, nil, false)
         self:CreditHK(victim, cls, honor)
         return
