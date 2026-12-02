@@ -172,6 +172,11 @@ function BB:Log(msg, ...)
 end
 BB.Debug = BB.Log
 
+-- Tag at the start of every chat post; "HM" marks honor mode
+function BB.ChatTag()
+    return (BB.db and BB.db.settings.honorOnly) and "[Bloodboard HM]" or "[Bloodboard]"
+end
+
 function BB:Print(msg, ...)
     DEFAULT_CHAT_FRAME:AddMessage("|cffc41e3a[Bloodboard]|r " .. string.format(msg, ...))
 end
@@ -1248,11 +1253,11 @@ function Flush(c)
         or string.format("Today: %d KBs, %d HKs.", kb, hk)
     local msg
     if n == 1 then
-        msg = string.format("[Bloodboard] %s. %s", c.pending[1], today)
+        msg = string.format("%s %s. %s", BB.ChatTag(), c.pending[1], today)
     else
-        msg = string.format("[Bloodboard] %d kills: %s. %s", n, table.concat(c.pending, ", "), today)
+        msg = string.format("%s %d kills: %s. %s", BB.ChatTag(), n, table.concat(c.pending, ", "), today)
         if #msg > 250 then
-            msg = string.format("[Bloodboard] %d kills since my last post. %s", n, today)
+            msg = string.format("%s %d kills since my last post. %s", BB.ChatTag(), n, today)
         end
     end
     if earlier == "input" then
@@ -1352,7 +1357,7 @@ function BB:PostToGuild(count)
     local list = self:Ranked()
     if #list == 0 then self:Print("No kills recorded today yet."); return end
 
-    local lines = { string.format("[Bloodboard] %s top killers today:", BB.GUILD) }
+    local lines = { string.format("%s %s top killers today:", BB.ChatTag(), BB.GUILD) }
     for i = 1, math.min(count or 5, #list) do
         local e = list[i]
         local line = string.format("%d. %s - %d KB", i, e.name, e.kb)
