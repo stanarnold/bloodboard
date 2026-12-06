@@ -1437,32 +1437,111 @@ function BB:SetGuildRate(seconds)
 end
 
 -- Repeat-kill roasts posted to guild and party/raid chat. The joke is on the
--- killer (me); the victim is only named. %1$s-style isn't available in Lua,
--- so each line is a function of (me, victim, times).
+-- killer (me); the victim is only named. Lines are templates:
+--   {me} my name, {victim} the player, {n} kills on them today, {nth} "5th"
+-- Players can add their own lines and switch built-in ones off with
+-- /bboard roast ...; those edits live in BloodboardDB.roasts.
+local ROAST_TIERS = { "bully", "spawncamper", "landlord" }
+local ROAST_ALIASES = { bully = "bully", ["5"] = "bully", spawncamper = "spawncamper", camper = "spawncamper",
+    spawn = "spawncamper", ["10"] = "spawncamper", landlord = "landlord", ["20"] = "landlord" }
+local ROAST_LABEL = { bully = "Bully (5)", spawncamper = "Spawn Camper (10)", landlord = "Landlord (20)" }
+
 local ROASTS = {
     bully = {
-        function(me, v, n) return string.format("%s just killed %s for the %dth time today. Their mother would be so disappointed.", me, v, n) end,
-        function(me, v, n) return string.format("%s has killed %s %d times today and shows no signs of stopping. What a jerk.", me, v, n) end,
-        function(me, v, n) return string.format("Update: %s is still picking on %s. That's %d today. Someone take away their weapon.", me, v, n) end,
+        "{me} just killed {victim} for the {nth} time today. Their mother would be so disappointed.",
+        "{me} has killed {victim} {n} times today and shows no signs of stopping. What a jerk.",
+        "Update: {me} is still picking on {victim}. That's {n} today. Someone take away their weapon.",
+        "{me} has killed {victim} {n} times today. Bullying is not a personality, {me}.",
+        "{victim} has died to {me} {n} times today. {me} calls this practice. We call it a problem.",
+        "{n} kills on {victim} today. {me} definitely peaked in middle school.",
+        "{me} has found a favorite punching bag: {victim}. {n} kills and counting.",
+        "{me} keeps killing {victim} ({n} today). Somebody explain the words fair fight to {me}.",
+        "{me} is {n} kills deep on {victim} today and somehow still proud of it.",
+        "Fun fact: {me} has killed {victim} {n} times today. Less fun fact: {me} is enjoying it.",
+        "{me} has killed {victim} {n} times today. This is why nobody invites {me} to parties.",
+        "{victim} just wanted to quest. {me} has killed them {n} times today anyway.",
+        "{n} kills on {victim}. {me} is the reason the graveyard has a waiting list.",
+        "{me} has killed {victim} {n} times today. HR has been notified.",
+        "Breaking: local menace {me} kills {victim} for the {nth} time today.",
     },
     spawncamper = {
-        function(me, v, n) return string.format("%s has killed %s %d times today. This is officially a hostage situation.", me, v, n) end,
-        function(me, v, n) return string.format("%d kills on %s today. %s has no mercy and, frankly, no life.", n, v, me) end,
-        function(me, v, n) return string.format("%s is camping %s's corpse like it's their job. %d kills today.", me, v, n) end,
+        "{me} has killed {victim} {n} times today. This is officially a hostage situation.",
+        "{n} kills on {victim} today. {me} has no mercy and, frankly, no life.",
+        "{me} is camping {victim}'s corpse like it's their job. {n} kills today.",
+        "{me} has been parked on {victim}'s graveyard so long it's on the map now. {n} kills today.",
+        "{n} kills on {victim} today. {me} has brought snacks and a folding chair.",
+        "{me} has killed {victim} {n} times today. The Spirit Healer is filing a complaint.",
+        "{victim}'s hearthstone is on cooldown and {me} knows it. {n} kills today.",
+        "{me} has killed {victim} {n} times today. At this point it's just a hobby.",
+        "{n} kills on {victim} today. {me} has set up a tent and a mailbox.",
+        "{me} spawn camped {victim} {n} times today and called it world PvP. Sure, {me}.",
+        "{me} has killed {victim} {n} times today. The graveyard is now sponsored by {me}.",
+        "{victim} has seen the inside of a graveyard {n} times today, all thanks to {me}.",
+        "{me} has killed {victim} {n} times today and is still waiting at the graveyard. Unbelievable.",
+        "{n} kills on {victim}. {me} has stopped questing entirely to focus on being awful.",
+        "{me} has killed {victim} {n} times today. Somebody check if {me} has ever touched grass.",
     },
     landlord = {
-        function(me, v, n) return string.format("%s has killed %s %d times today. %s lives here now and pays rent to %s.", me, v, n, v, me) end,
-        function(me, v, n) return string.format("%d kills on %s today. %s has been reported to the Horde Council for being the worst.", n, v, me) end,
-        function(me, v, n) return string.format("%s has killed %s %d times today. Somebody please log %s off.", me, v, n, me) end,
+        "{me} has killed {victim} {n} times today. {victim} lives here now and pays rent to {me}.",
+        "{n} kills on {victim} today. {me} has been reported to the Horde Council for being the worst.",
+        "{me} has killed {victim} {n} times today. Somebody please log {me} off.",
+        "{me} now owns {victim}'s graveyard. {n} kills today, and rent is due Friday.",
+        "{n} kills on {victim} today. {me} has started charging admission.",
+        "{me} has killed {victim} {n} times today. {victim} should consider a new server, or a new hobby.",
+        "{me} has killed {victim} {n} times today. Historians will study this cruelty.",
+        "{n} kills on {victim}. {me} has been banned from three taverns for gloating.",
+        "{me} has killed {victim} {n} times today. Even the Scourge thinks this is a bit much.",
+        "{victim} has died {n} times today, every one courtesy of {me}. The Warchief would be ashamed.",
+        "{n} kills on {victim} today. {me} is now legally required to pay {victim}'s repair bill.",
+        "{me} has killed {victim} {n} times today. That's not PvP, that's a lifestyle.",
+        "{me} has killed {victim} {n} times today. The guild officially does not know {me}.",
+        "{n} kills on {victim}. {me} has made a farm out of a person. Truly villainous.",
+        "{me} has killed {victim} {n} times today. Someone get {victim} a hug and {me} a restraining order.",
     },
 }
+BB.ROASTS = ROASTS
+
+local function Ordinal(n)
+    local last2, last = n % 100, n % 10
+    if last2 >= 11 and last2 <= 13 then return n .. "th" end
+    return n .. (last == 1 and "st" or last == 2 and "nd" or last == 3 and "rd" or "th")
+end
+
+local function FillRoast(template, me, victim, n)
+    local values = { me = me, victim = victim, n = tostring(n), nth = Ordinal(n) }
+    return (template:gsub("{(%a+)}", function(k) return values[k] end))
+end
+
+-- My edits: custom lines per tier, and built-in lines switched off by number
+local function RoastEdits()
+    BB.db.roasts = BB.db.roasts or {}
+    local r = BB.db.roasts
+    r.custom = r.custom or {}
+    r.off = r.off or {}
+    for _, t in ipairs(ROAST_TIERS) do
+        r.custom[t] = r.custom[t] or {}
+        r.off[t] = r.off[t] or {}
+    end
+    return r
+end
+
+-- Every line currently in use for a tier: built-in ones not switched off, plus mine
+local function RoastPool(tier)
+    local r, pool = RoastEdits(), {}
+    for i, line in ipairs(ROASTS[tier]) do
+        if not r.off[tier][i] then pool[#pool + 1] = line end
+    end
+    for _, line in ipairs(r.custom[tier]) do pool[#pool + 1] = line end
+    return pool
+end
 
 -- key: "bully", "spawncamper" or "landlord"
 function BB:AnnounceRoast(key, victim, times)
     if self.db.settings.roast == false then return end
-    local pool = ROASTS[key]
-    if not pool or not victim then return end
-    local line = pool[math.random(#pool)](BB.Me(), victim, times)
+    if not ROASTS[key] or not victim then return end
+    local pool = RoastPool(key)
+    if #pool == 0 then return end
+    local line = FillRoast(pool[math.random(#pool)], BB.Me(), victim, times)
     local msg = BB.ChatTag() .. " " .. line
     if #msg > 250 then msg = msg:sub(1, 250) end
     for _, c in ipairs(CHANNEL_ORDER) do
@@ -1470,6 +1549,68 @@ function BB:AnnounceRoast(key, victim, times)
             c.extras[#c.extras + 1] = msg
             Flush(c)
         end
+    end
+end
+
+-- /bboard roast [on|off|list|add|remove|restore|test] ...
+function BB:RoastCommand(arg, rawArg)
+    local s = self.db.settings
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    local rawRest = (rawArg or ""):match("^%S*%s*(.-)$") or ""
+    if sub == "" then return self:SetRoast(s.roast == false) end
+    if sub == "on" or sub == "off" then return self:SetRoast(sub == "on") end
+
+    local tierWord, after = rest:match("^(%S*)%s*(.-)$")
+    local tier = ROAST_ALIASES[tierWord or ""]
+    local rawAfter = rawRest:match("^%S*%s*(.-)$") or ""
+    if not tier then
+        self:Print("Roast commands (tiers: bully, camper, landlord):")
+        print("  /bboard roast on|off               - turn roasts on or off")
+        print("  /bboard roast list <tier>          - show the lines with their numbers")
+        print("  /bboard roast add <tier> <text>    - add a line; use {me} {victim} {n} {nth}")
+        print("  /bboard roast remove <tier> <#>    - switch a built-in line off, or delete one of yours")
+        print("  /bboard roast restore <tier>       - switch all built-in lines back on")
+        print("  /bboard roast test <tier>          - preview a random line (only you see it)")
+        return
+    end
+    local r = RoastEdits()
+    local builtIn, mine = ROASTS[tier], r.custom[tier]
+
+    if sub == "list" then
+        self:Print("%s roasts (%d in use):", ROAST_LABEL[tier], #RoastPool(tier))
+        for i, line in ipairs(builtIn) do
+            print(string.format("  %s%d. %s|r", r.off[tier][i] and "|cff666666(off) " or "|cffffffff", i, line))
+        end
+        for i, line in ipairs(mine) do
+            print(string.format("  |cff80ff80%d. %s|r", #builtIn + i, line))
+        end
+    elseif sub == "add" then
+        local text = rawAfter
+        if text == "" then self:Print("Usage: /bboard roast add %s <text>", tierWord) return end
+        if #text > 200 then self:Print("That line is too long for chat. Keep it under 200 characters.") return end
+        mine[#mine + 1] = text
+        self:Print("Added as #%d. Preview: %s", #builtIn + #mine, FillRoast(text, BB.Me(), "Brolly Dragonball", 10))
+    elseif sub == "remove" then
+        local n = tonumber(after)
+        if n and n >= 1 and n <= #builtIn then
+            r.off[tier][n] = true
+            self:Print("Built-in line #%d switched off. /bboard roast restore %s brings it back.", n, tierWord)
+        elseif n and n > #builtIn and n <= #builtIn + #mine then
+            table.remove(mine, n - #builtIn)
+            self:Print("Your line #%d deleted.", n)
+        else
+            self:Print("No line #%s. /bboard roast list %s shows the numbers.", tostring(after), tierWord)
+        end
+    elseif sub == "restore" then
+        wipe(r.off[tier])
+        self:Print("All built-in %s lines are back on. Your own lines are unchanged.", ROAST_LABEL[tier])
+    elseif sub == "test" then
+        local pool = RoastPool(tier)
+        if #pool == 0 then self:Print("No lines in use for %s.", ROAST_LABEL[tier]) return end
+        local n = tier == "bully" and 5 or tier == "spawncamper" and 10 or 20
+        self:Print("Preview: %s", FillRoast(pool[math.random(#pool)], BB.Me(), "Brolly Dragonball", n))
+    else
+        self:RoastCommand("", rawArg)
     end
 end
 
@@ -1688,7 +1829,7 @@ local function Help()
     print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
-    print("  /bboard roast        - repeat-kill roasts in guild/party chat on/off")
+    print("  /bboard roast ...    - repeat-kill roasts: on/off, list, add, remove, restore, test")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")
@@ -1703,6 +1844,7 @@ SLASH_BLOODBOARD1 = "/bboard"
 SLASH_BLOODBOARD2 = "/bloodboard"
 SlashCmdList.BLOODBOARD = function(input)
     local cmd, arg = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    local rawArg = (input or ""):match("^%s*%S*%s*(.-)%s*$") or ""   -- original capitals, for custom text
     local s = BB.db.settings
     if cmd == "" then
         Bloodboard_Toggle()
@@ -1744,7 +1886,7 @@ SlashCmdList.BLOODBOARD = function(input)
             kb, hk, as, honorToday, BB:DeathsToday(), L.kb, L.hk, L.as or 0, L.honor or 0, L.deaths or 0)
         BB.UI:ToggleStats()
     elseif cmd == "roast" then
-        BB:SetRoast(not s.roast)
+        BB:RoastCommand(arg, rawArg)
     elseif cmd == "honor" then
         BB:SetHonorOnly(not s.honorOnly)
     elseif cmd == "eye" or cmd == "targeted" then
