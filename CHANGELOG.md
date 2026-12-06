@@ -1,3 +1,8 @@
+## Bloodboard 1.18.1
+
+### New
+- **The Ultimate Team Guy.** Along with yesterday's top killer, the login recap now names the guildmate with the most assists the day before.
+
 ## Bloodboard 1.18.0
 
 ### New

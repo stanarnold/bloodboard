@@ -1140,12 +1140,28 @@ end
 function BB:ShowRecap()
     local yesterday = BB.Today(-1)
     if self.db.recapShown == yesterday then return end
-    local top = self:Ranked(yesterday)[1]
+    local list = self:Ranked(yesterday)
+    local shown = false
+
+    local top = list[1]
     if top and top.kb > 0 then
-        self.db.recapShown = yesterday
+        shown = true
         self:Print("Yesterday's top killer: %s with |cffffd100%d|r killing blows (%d HKs).",
             BB.Colorize(top.name, self:ClassOf(top.name)), top.kb, top.hk)
     end
+
+    -- The Ultimate Team Guy: most assists yesterday (a tie goes to more HKs)
+    local best
+    for _, e in ipairs(list) do
+        if e.as > 0 and (not best or e.as > best.as or (e.as == best.as and e.hk > best.hk)) then best = e end
+    end
+    if best then
+        shown = true
+        self:Print("The Ultimate Team Guy: %s with |cffffd100%d|r assist%s.",
+            BB.Colorize(best.name, self:ClassOf(best.name)), best.as, best.as == 1 and "" or "s")
+    end
+
+    if shown then self.db.recapShown = yesterday end
 end
 
 -- Kill announcements. Two independent channels:
