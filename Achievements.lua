@@ -219,6 +219,7 @@ function Ach:OnKillingBlow(victim, kbToday)
             if r.n <= reached.n then db.repeatDone[victim .. "|" .. r.key] = true end
         end
         self:Trigger(reached, string.format("%d kills on %s today", times, victim))
+        BB:AnnounceRoast(reached.key, victim, times)   -- and a roast of me in guild/party chat
     end
 
     -- Took first place on today's guild board

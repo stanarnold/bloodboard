@@ -30,6 +30,7 @@ local DEFAULTS = {
     achVoice     = true,  -- speak them (custom Sounds\*.ogg, else text-to-speech)
     achScreen    = true,  -- show them in big text mid-screen
     honorOnly    = false, -- honor mode: count only kills that give honor
+    roast        = true,  -- post a roast of myself at Bully / Spawn Camper / Landlord
     targetWarn   = true,  -- eye icon while enemy players have me targeted
     targetSound  = true,  -- soft ping when a new enemy targets me
     achCry       = true,  -- play an orc battle cry before each callout
@@ -1308,7 +1309,9 @@ local channels = {
     group = { setting = "groupChat", cooldown = function() return 0 end, label = "party/raid",
               target = GroupChannel },
 }
-for _, c in pairs(channels) do c.pending = {}; c.lastSent = 0 end
+-- pending: kill lines combined into one post; extras: whole messages (like the
+-- repeat-kill roasts) sent one by one after it, in order
+for _, c in pairs(channels) do c.pending = {}; c.extras = {}; c.lastSent = 0 end
 -- Always handled in this order, so a kill's guild and party posts never swap places
 local CHANNEL_ORDER = { channels.guild, channels.group }
 
@@ -1318,16 +1321,34 @@ local function Schedule(c, delay)
     c.timer = C_Timer.NewTimer(delay, function() c.timer = nil; Flush(c) end)
 end
 
+local function SendExtra(c, chatType)
+    local earlier = BB.EarlierPostPending(chatType)
+    if earlier == "confirming" then Schedule(c, 1) return end
+    local msg = table.remove(c.extras, 1)
+    if earlier == "input" then
+        BB:QueueForInput(msg, chatType)
+    elseif SendChat(msg, chatType) then
+        Track(msg, chatType, false)
+    else
+        table.insert(c.extras, 1, msg)
+        Schedule(c, 10)
+        return
+    end
+    if #c.extras > 0 then Schedule(c, 1.5) end
+end
+
 function Flush(c)
-    if #c.pending == 0 then return end
-    if not BB.db.settings[c.setting] then wipe(c.pending) return end
+    if #c.pending == 0 and #c.extras == 0 then return end
+    if not BB.db.settings[c.setting] then wipe(c.pending); wipe(c.extras) return end
     local chatType = c.target()
-    if not chatType then wipe(c.pending) return end   -- left the guild/group
+    if not chatType then wipe(c.pending); wipe(c.extras) return end   -- left the guild/group
     if ChatLocked() then
         c.waiting = true      -- PLAYER_REGEN_ENABLED retries; also poll in case the lock isn't combat
         Schedule(c, 5)
         return
     end
+    -- Extra messages go out after any kill post, without the kill-post cooldown
+    if #c.pending == 0 then return SendExtra(c, chatType) end
     local wait = c.cooldown() - (GetTime() - c.lastSent)
     if wait > 0 then Schedule(c, wait) return end
     local earlier = BB.EarlierPostPending(chatType)
@@ -1364,7 +1385,9 @@ function Flush(c)
         c.lastSent = GetTime()
     else
         Schedule(c, 10)
+        return
     end
+    if #c.extras > 0 then Schedule(c, 1.5) end
 end
 
 function BB:OnCombatEnded()
@@ -1411,6 +1434,48 @@ function BB:SetGuildRate(seconds)
         self:Print("Guild announcements: at most one every |cffffd100%d|r seconds.", seconds)
     end
     self:Refresh()
+end
+
+-- Repeat-kill roasts posted to guild and party/raid chat. The joke is on the
+-- killer (me); the victim is only named. %1$s-style isn't available in Lua,
+-- so each line is a function of (me, victim, times).
+local ROASTS = {
+    bully = {
+        function(me, v, n) return string.format("%s just killed %s for the %dth time today. Their mother would be so disappointed.", me, v, n) end,
+        function(me, v, n) return string.format("%s has killed %s %d times today and shows no signs of stopping. What a jerk.", me, v, n) end,
+        function(me, v, n) return string.format("Update: %s is still picking on %s. That's %d today. Someone take away their weapon.", me, v, n) end,
+    },
+    spawncamper = {
+        function(me, v, n) return string.format("%s has killed %s %d times today. This is officially a hostage situation.", me, v, n) end,
+        function(me, v, n) return string.format("%d kills on %s today. %s has no mercy and, frankly, no life.", n, v, me) end,
+        function(me, v, n) return string.format("%s is camping %s's corpse like it's their job. %d kills today.", me, v, n) end,
+    },
+    landlord = {
+        function(me, v, n) return string.format("%s has killed %s %d times today. %s lives here now and pays rent to %s.", me, v, n, v, me) end,
+        function(me, v, n) return string.format("%d kills on %s today. %s has been reported to the Horde Council for being the worst.", n, v, me) end,
+        function(me, v, n) return string.format("%s has killed %s %d times today. Somebody please log %s off.", me, v, n, me) end,
+    },
+}
+
+-- key: "bully", "spawncamper" or "landlord"
+function BB:AnnounceRoast(key, victim, times)
+    if self.db.settings.roast == false then return end
+    local pool = ROASTS[key]
+    if not pool or not victim then return end
+    local line = pool[math.random(#pool)](BB.Me(), victim, times)
+    local msg = BB.ChatTag() .. " " .. line
+    if #msg > 250 then msg = msg:sub(1, 250) end
+    for _, c in ipairs(CHANNEL_ORDER) do
+        if self.db.settings[c.setting] and c.target() then
+            c.extras[#c.extras + 1] = msg
+            Flush(c)
+        end
+    end
+end
+
+function BB:SetRoast(on)
+    self.db.settings.roast = on and true or false
+    self:Print("Repeat-kill roasts in chat: %s", on and "|cff00ff00on|r" or "|cffff0000off|r")
 end
 
 function BB:SetHonorOnly(on)
@@ -1623,6 +1688,7 @@ local function Help()
     print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
+    print("  /bboard roast        - repeat-kill roasts in guild/party chat on/off")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")
@@ -1677,6 +1743,8 @@ SlashCmdList.BLOODBOARD = function(input)
         BB:Print("Today: %d KBs, %d HKs, %d assists, %d honor, %d deaths. Lifetime: %d KBs, %d HKs, %d assists, %d honor, %d deaths.",
             kb, hk, as, honorToday, BB:DeathsToday(), L.kb, L.hk, L.as or 0, L.honor or 0, L.deaths or 0)
         BB.UI:ToggleStats()
+    elseif cmd == "roast" then
+        BB:SetRoast(not s.roast)
     elseif cmd == "honor" then
         BB:SetHonorOnly(not s.honorOnly)
     elseif cmd == "eye" or cmd == "targeted" then
