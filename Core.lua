@@ -264,6 +264,9 @@ function BB:Prune()
     for day in pairs(self.db.deathDays or {}) do
         if day < cutoff then self.db.deathDays[day] = nil end
     end
+    for day in pairs(self.db.victimDays or {}) do
+        if day < cutoff then self.db.victimDays[day] = nil end
+    end
 end
 
 -- One-time cleanup for versions that recorded one death twice (PLAYER_DEAD fired
@@ -617,6 +620,12 @@ function BB:ReleaseCelebration(victim)
     self:CelebrateKB(victim, p.class, p.level, p.zone)
 end
 
+-- My killing blows on each player per day, for the repeat-kill callouts
+function BB:KillsOnToday(victim)
+    local d = self.db.victimDays and self.db.victimDays[BB.Today()]
+    return d and d[victim] or 0
+end
+
 function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
     local zone = self:Zone()
     if not level then
@@ -637,8 +646,14 @@ function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
     while #self.db.log > BB.MAX_LOG do table.remove(self.db.log) end
     self:AddFeed(me, victim, classFile, zone)
 
-    self:Print("%s on %s in %s. Today: |cffffd100%d|r", viaPet and "Pet killing blow" or "Killing blow",
-        BB.Colorize(victim, classFile), zone, kb)
+    self.db.victimDays = self.db.victimDays or {}
+    local vd = self.db.victimDays[day] or {}
+    self.db.victimDays[day] = vd
+    vd[victim] = (vd[victim] or 0) + 1
+    local again = vd[victim] > 1 and string.format(" |cff808080(x%d today)|r", vd[victim]) or ""
+
+    self:Print("%s on %s%s in %s. Today: |cffffd100%d|r", viaPet and "Pet killing blow" or "Killing blow",
+        BB.Colorize(victim, classFile), again, zone, kb)
     if self.db.settings.shareKills then
         self:SafeSync(self.Comm.SendKill, day, kb, hk, as, victim, classFile, zone)
     end

@@ -2,6 +2,7 @@
 
 ### New
 - **The Ultimate Team Guy.** Along with yesterday's top killer, the login recap now names the guildmate with the most assists the day before.
+- **Repeat-kill callouts.** Kill the same player again and again in one day and you get **Bully!** at 5, **Spawn Camper!** at 10 and **Landlord!** at 20, each with an orc cry and the victim's name on screen. Your chat line for a repeat kill also shows the count, like "(x3 today)".
 
 ## Bloodboard 1.18.0
 

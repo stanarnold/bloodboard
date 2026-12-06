@@ -55,9 +55,17 @@ local SPECIAL = {
     revenge    = { key = "revenge",    text = "Revenge!",               cry = "laugh" },
     lead       = { key = "takenlead",  text = "You've taken the lead!", cry = "congrats" },
 }
+-- Killing the same player again and again on one day
+local REPEATS = {
+    { n = 5,  key = "bully",       text = "Bully!",        cry = "taunt" },
+    { n = 10, key = "spawncamper", text = "Spawn Camper!", cry = "laugh" },
+    { n = 20, key = "landlord",    text = "Landlord!",     cry = "cheer" },
+}
+
 Ach.ALL = { MULTI[2], MULTI[3], MULTI[4], MULTI[5] }
 for _, s in ipairs(STREAKS) do Ach.ALL[#Ach.ALL + 1] = s end
 for _, k in ipairs({ "firstblood", "revenge", "lead" }) do Ach.ALL[#Ach.ALL + 1] = SPECIAL[k] end
+for _, r in ipairs(REPEATS) do Ach.ALL[#Ach.ALL + 1] = r end
 
 local multiCount, lastKBTime = 0, 0
 
@@ -94,10 +102,11 @@ local function Speak(entry)
 end
 
 local function Show(entry)
+    local text = entry.detail and (entry.text .. " " .. entry.detail) or entry.text
     if RaidNotice_AddMessage and RaidWarningFrame then
-        RaidNotice_AddMessage(RaidWarningFrame, entry.text, { r = 0.9, g = 0.15, b = 0.2 })
+        RaidNotice_AddMessage(RaidWarningFrame, text, { r = 0.9, g = 0.15, b = 0.2 })
     else
-        UIErrorsFrame:AddMessage(entry.text, 0.9, 0.15, 0.2)
+        UIErrorsFrame:AddMessage(text, 0.9, 0.15, 0.2)
     end
 end
 
@@ -149,11 +158,18 @@ local function PlayNext()
     C_Timer.After(cried and 2.6 or 1.6, PlayNext)
 end
 
-function Ach:Trigger(entry)
+-- detail: optional extra text shown after the callout (not spoken), e.g. who
+function Ach:Trigger(entry, detail)
     if BB.db.settings.achievements == false then return end
     BB.db.achCounts = BB.db.achCounts or {}
     BB.db.achCounts[entry.key] = (BB.db.achCounts[entry.key] or 0) + 1
-    BB:Print("|cffff3030%s|r", entry.text)
+    BB:Print("|cffff3030%s|r%s", entry.text, detail and (" " .. detail) or "")
+    if detail then
+        local copy = {}
+        for k, v in pairs(entry) do copy[k] = v end
+        copy.detail = detail
+        entry = copy
+    end
     queue[#queue + 1] = entry
     if not playing then PlayNext() end
 end
@@ -186,6 +202,23 @@ function Ach:OnKillingBlow(victim, kbToday)
     if db.streak > (db.bestStreak or 0) then db.bestStreak = db.streak end
     for _, s in ipairs(STREAKS) do
         if db.streak == s.n then self:Trigger(s) break end
+    end
+
+    -- Same player again today: Bully (5), Spawn Camper (10), Landlord (20)
+    -- Each fires once per player per day, on the first celebrated kill at or past
+    -- its count (in honor mode a kill with no honor isn't celebrated).
+    local times, today = BB:KillsOnToday(victim), BB.Today()
+    db.repeatDone = db.repeatDone or {}
+    if db.repeatDone.day ~= today then db.repeatDone = { day = today } end
+    local reached
+    for _, r in ipairs(REPEATS) do
+        if times >= r.n and not db.repeatDone[victim .. "|" .. r.key] then reached = r end
+    end
+    if reached then
+        for _, r in ipairs(REPEATS) do
+            if r.n <= reached.n then db.repeatDone[victim .. "|" .. r.key] = true end
+        end
+        self:Trigger(reached, string.format("%d kills on %s today", times, victim))
     end
 
     -- Took first place on today's guild board

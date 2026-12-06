@@ -32,7 +32,7 @@ The game blocks addons from posting chat messages while you are in combat. Kill 
 Forever runs on the Midnight client, which blocks addons from reading the combat log. That's why kills come from the two events above.
 
 ## Achievements
-Bloodboard calls out multi-kills (Double Kill up to Massacre), kill streaks (Killing Spree at 3 up to Legendary at 30), First Blood, Revenge, and taking the lead on the guild board. Each callout shows in big text and is spoken aloud.
+Bloodboard calls out multi-kills (Double Kill up to Massacre), kill streaks (Killing Spree at 3 up to Legendary at 30), First Blood, Revenge, taking the lead on the guild board, and killing the same player again and again in one day: **Bully!** at 5, **Spawn Camper!** at 10 and **Landlord!** at 20. Each callout shows in big text and is spoken aloud.
 
 - Each callout plays a sound file from the `Sounds` folder if one exists. Otherwise WoW's built-in text-to-speech reads it. `Sounds\README.txt` lists the file names.
 - `/bboard voice` turns the voice on or off. The window also has a checkbox for this, plus a **Test** button.

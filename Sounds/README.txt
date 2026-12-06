@@ -21,3 +21,6 @@ In game, /bboard voice test <name> plays a callout, for example /bboard voice te
   firstblood     First Blood!     your first killing blow of the day (server time)
   revenge        Revenge!         a killing blow on the last player who killed you
   takenlead      You've taken the lead!   you move to #1 on today's guild board
+  bully          Bully!           5 killing blows on the same player in one day
+  spawncamper    Spawn Camper!    10 on the same player in one day
+  landlord       Landlord!        20 on the same player in one day
