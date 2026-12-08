@@ -858,6 +858,8 @@ local GROUPS = {
     { title = "Announcements", options = {
         { label = "Guild chat", get = Flag("guildChat", true), set = function(on) BB:SetGuildChat(on) end,
           buttons = {
+            { label = "Kill lines", tip = "Write your own kill posts, or pick which built-in ones are used",
+              click = function() BB.LinesEditor:Show("kill") end },
             { label = function()
                 local r = BB.db.settings.guildRate or 30
                 return r > 0 and ("Every " .. r .. "s") or "Every fight"
@@ -866,13 +868,14 @@ local GROUPS = {
             { label = "Test", tip = "Send a test line to guild chat", click = function() SlashCmdList.BLOODBOARD("testchat") end },
           } },
         { label = "Party / raid chat", get = Flag("groupChat", true), set = function(on) BB:SetGroupChat(on) end },
-        { label = "Welcome back yesterday's top killer", get = Flag("welcomeTop", true), set = SetFlag("welcomeTop", "Top killer welcome") },
+        { label = "Welcome back yesterday's top killer", get = Flag("welcomeTop", true), set = SetFlag("welcomeTop", "Top killer welcome"),
+          buttons = { { label = "Lines", tip = "Edit the welcome lines", click = function() BB.LinesEditor:Show("welcome") end } } },
         { label = "Only my killing blows", get = Flag("kbOnly", true), set = function(on) BB:SetKBOnly(on) end },
         { label = "Honor mode", sub = "only kills that give honor", get = Flag("honorOnly", false),
           set = function(on) BB:SetHonorOnly(on) end },
         { label = "Self-roasts on Bully / Camper / Landlord", get = Flag("roast", true), set = function(on) BB:SetRoast(on) end,
-          buttons = { { label = "Lines", tip = "Show the roast commands in chat (list, add, remove, test)",
-                        click = function() BB:RoastCommand("help", "help") end } } },
+          buttons = { { label = "Lines", tip = "Edit the roast lines",
+                        click = function() BB.LinesEditor:Show("bully") end } } },
     } },
     { title = "Alerts", options = {
         { label = "Voice-over for streaks and multi-kills", get = Flag("achVoice", true), set = SetFlag("achVoice", "Achievement voice-over"),
@@ -1139,6 +1142,179 @@ function UI:RefreshBounties()
     else
         self.nemesisName:SetText(MUTED_HEX .. "Nobody yet. It takes 3 deaths to the same player.|r")
     end
+end
+
+-------------------------------------------------------------------------------
+-- Lines editor: the chat lines Bloodboard picks from (kill posts, roasts,
+-- welcome). Switch built-in lines on/off, add and delete your own.
+-------------------------------------------------------------------------------
+
+local LE = {}
+BB.LinesEditor = LE
+local LE_ROWS = 12
+local LE_POOLS = { { "kill", "Kill posts" }, { "bully", "Bully" }, { "spawncamper", "Camper" },
+                   { "landlord", "Landlord" }, { "welcome", "Welcome" } }
+
+function LE:Build()
+    if self.frame then return end
+    local f = CreateFrame("Frame", "BloodboardLinesFrame", UIParent, "BackdropTemplate")
+    f:SetSize(540, 500)
+    f:SetPoint("CENTER", 0, 20)
+    f:SetFrameStrata("DIALOG")
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    Skin(f, C.bg, C.border, 2)
+    tinsert(UISpecialFrames, "BloodboardLinesFrame")
+    f:Hide()
+    self.frame = f
+
+    local title = Text(f, FRIZ, 16, C.gold); title:SetPoint("TOPLEFT", 14, -12); title:SetText("Chat lines")
+    local sub = Text(f, NARROW, 12, C.muted); sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    sub:SetText("Bloodboard picks one at random each time")
+    local close = IconButton(f, "Interface\\Buttons\\UI-StopButton", 24, "Close", function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -10, -9)
+
+    local labels = {}
+    for i, p in ipairs(LE_POOLS) do labels[i] = p[2] end
+    self.poolToggle = Segmented(f, labels, function(i) LE.key = LE_POOLS[i][1]; LE.offset = 0; LE:Refresh() end)
+    self.poolToggle:SetPoint("TOPLEFT", 14, -42)
+    self.poolToggle:SetPoint("TOPRIGHT", -14, -42)
+
+    self.vars = Text(f, NARROW, 12, C.muted)
+    self.vars:SetPoint("TOPLEFT", 14, -74)
+    self.vars:SetWidth(512)
+    self.vars:SetWordWrap(true)
+    self.vars:SetJustifyV("TOP")
+
+    -- Add your own
+    local boxBg = Box(f, { 0.055, 0.043, 0.035, 1 }, C.border)
+    boxBg:SetPoint("TOPLEFT", 14, -106)
+    boxBg:SetSize(452, 26)
+    local box = CreateFrame("EditBox", nil, boxBg)
+    box:SetPoint("TOPLEFT", 8, 0)
+    box:SetPoint("BOTTOMRIGHT", -6, 0)
+    box:SetAutoFocus(false)
+    box:SetFontObject(Font(NARROW, 13))
+    box:SetTextColor(unpack(C.text))
+    box:SetMaxLetters(200)
+    local placeholder = Text(boxBg, NARROW, 13, C.muted)
+    placeholder:SetPoint("LEFT", 8, 0)
+    placeholder:SetText("Type your own line, e.g. {victim} got sent home from {zone}. {today}")
+    box:SetScript("OnTextChanged", function(self)
+        local t = self:GetText()
+        placeholder:SetShown(t == "")
+        LE.preview:SetText(t ~= "" and ("Preview: " .. BB.Lines:Preview(LE.key, t)) or "")
+    end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local function AddTyped()
+        local ok, err = BB.Lines:Add(LE.key, box:GetText())
+        if ok then box:SetText(""); box:ClearFocus(); LE.offset = 9999; LE:Refresh()
+        else BB:Print(err) end
+    end
+    box:SetScript("OnEnterPressed", AddTyped)
+    local add = SmallButton(f, "Add", AddTyped, 56)
+    add:SetHeight(26)
+    add:SetPoint("LEFT", boxBg, "RIGHT", 8, 0)
+    self.box = box
+    self.preview = Text(f, NARROW, 12, { 0.75, 0.9, 0.75 })
+    self.preview:SetPoint("TOPLEFT", 16, -138)
+    self.preview:SetWidth(508)
+
+    -- The list
+    local listTop = -160
+    self.count = Text(f, NARROW, 11, C.muted, "RIGHT"); self.count:SetPoint("TOPRIGHT", -14, listTop + 2)
+    self.rows = {}
+    for i = 1, LE_ROWS do
+        local r = CreateFrame("Frame", nil, f)
+        r:SetHeight(24)
+        r:SetPoint("TOPLEFT", 8, listTop - 12 - (i - 1) * 24)
+        r:SetPoint("TOPRIGHT", -8, listTop - 12 - (i - 1) * 24)
+        if i % 2 == 0 then
+            local bg = r:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.025)
+        end
+        r.check = Check(r)
+        r.check:SetPoint("LEFT", 6, 0)
+        r.check:SetScript("OnClick", function(self)
+            local e = self:GetParent().entry
+            if e and e.builtIn then BB.Lines:SetBuiltIn(LE.key, e.index, not e.on); LE:Refresh() end
+        end)
+        r.text = Text(r, NARROW, 13); r.text:SetPoint("LEFT", 30, 0); r.text:SetWidth(426)
+        r.del = SmallButton(r, "Delete", function(self)
+            local e = self:GetParent().entry
+            if e and not e.builtIn then BB.Lines:DeleteCustom(LE.key, e.index); LE:Refresh() end
+        end, 56)
+        r.del:SetPoint("RIGHT", -6, 0)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self)
+            if not self.entry then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+            GameTooltip:AddLine(self.entry.builtIn and "Built-in line" or "Your line", 1, 0.82, 0)
+            GameTooltip:AddLine(self.entry.text, 1, 1, 1, true)
+            GameTooltip:AddLine(BB.Lines:Preview(LE.key, self.entry.text), 0.75, 0.9, 0.75, true)
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        self.rows[i] = r
+    end
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta)
+        LE.offset = math.max(0, (LE.offset or 0) - delta * 3); LE:Refresh()
+    end)
+
+    -- Footer
+    local test = SmallButton(f, "Preview a random line", function() BB.Lines:Command(LE.key, "test", "", "") end)
+    test:SetHeight(24); test:SetPoint("BOTTOMLEFT", 14, 12)
+    local restore = SmallButton(f, "Turn built-ins back on", function() BB.Lines:Restore(LE.key); LE:Refresh() end)
+    restore:SetHeight(24); restore:SetPoint("LEFT", test, "RIGHT", 8, 0)
+    local mine = SmallButton(f, "Use only my lines", function()
+        if #BB.Lines:Store(LE.key).custom == 0 then BB:Print("Add a line of your own first.") return end
+        BB.Lines:OnlyMine(LE.key); LE:Refresh()
+    end)
+    mine:SetHeight(24); mine:SetPoint("LEFT", restore, "RIGHT", 8, 0)
+    self.scrollHint = Text(f, NARROW, 11, C.muted, "RIGHT"); self.scrollHint:SetPoint("BOTTOMRIGHT", -14, 18)
+end
+
+function LE:Refresh()
+    if not (self.frame and self.frame:IsShown()) then return end
+    local key = self.key or "kill"
+    for i, p in ipairs(LE_POOLS) do if p[1] == key then self.poolToggle:Select(i) end end
+    local def = BB.Lines:Get(key)
+    self.vars:SetText("Placeholders: " .. (def.vars or ""))
+    local all = BB.Lines:All(key)
+    local maxOff = math.max(0, #all - LE_ROWS)
+    self.offset = math.min(self.offset or 0, maxOff)
+    self.count:SetText(string.format("%d lines \194\183 %d in use", #all, #BB.Lines:Pool(key)))
+    self.scrollHint:SetText(#all > LE_ROWS and "scroll for more" or "")
+    for i, r in ipairs(self.rows) do
+        local e = all[i + self.offset]
+        r.entry = e
+        if e then
+            r.text:SetText(e.text)
+            if e.builtIn then
+                r.check:Show(); r.check:SetOn(e.on); r.del:Hide()
+                r.text:SetTextColor(unpack(e.on and C.text or { 0.45, 0.42, 0.38 }))
+            else
+                r.check:Hide(); r.del:Show()
+                r.text:SetTextColor(0.55, 1, 0.55)
+            end
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+end
+
+function LE:Show(key)
+    self:Build()
+    self.key = key or self.key or "kill"
+    self.offset = 0
+    self.frame:Show()
+    self:Refresh()
 end
 
 -------------------------------------------------------------------------------

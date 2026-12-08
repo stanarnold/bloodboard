@@ -1492,10 +1492,21 @@ function Flush(c)
         today = string.format("Today: %d KBs, %d HKs.", kb, hk)
     end
     local msg
-    if n == 1 then
-        msg = string.format("%s %s. %s", BB.ChatTag(), c.pending[1], today)
+    local first = c.pending[1]
+    if n == 1 and first.kind == "kb" and first.victim and BB.Lines then
+        -- A single killing blow: one of the kill-post lines (built-in or the player's own)
+        local vd = BB.db.victimDays and BB.db.victimDays[BB.Today()]
+        local line = BB.Lines:Pick("kill", { victim = first.victim, who = first.who, zone = first.zone,
+            level = first.level or "", class = first.class or "", today = today, kb = kb, hk = hk, honor = hn,
+            times = vd and vd[first.victim] or 1, me = BB.Me() })
+        msg = string.format("%s %s", BB.ChatTag(), line or (first.text .. ". " .. today))
+        if #msg > 250 then msg = string.format("%s %s. %s", BB.ChatTag(), first.text, today) end
+    elseif n == 1 then
+        msg = string.format("%s %s. %s", BB.ChatTag(), first.text, today)
     else
-        msg = string.format("%s %d kills: %s. %s", BB.ChatTag(), n, table.concat(c.pending, ", "), today)
+        local texts = {}
+        for i, item in ipairs(c.pending) do texts[i] = item.text end
+        msg = string.format("%s %d kills: %s. %s", BB.ChatTag(), n, table.concat(texts, ", "), today)
         if #msg > 250 then
             msg = string.format("%s %d kills since my last post. %s", BB.ChatTag(), n, today)
         end
@@ -1537,13 +1548,15 @@ function BB:AnnounceKill(kind, victim, classFile, level, zone)
     local lvlText = level and (level > 0 and tostring(level) or (level < 0 and "??")) or nil
     if victim and lvlText and className then who = string.format("%s (%s %s)", victim, lvlText, className)
     elseif victim and className then who = string.format("%s (%s)", victim, className) end
+    local whoName = who
     who = who .. " in " .. (zone or self:Zone())
     local queued = false
     for _, c in ipairs(CHANNEL_ORDER) do
         if self.db.settings[c.setting] and c.target() then
             -- First item reads as a sentence; later ones are joined into a list
             local fmt = (#c.pending == 0 and KIND_TEXT or KIND_SHORT)[kind]
-            c.pending[#c.pending + 1] = string.format(fmt, who)
+            c.pending[#c.pending + 1] = { text = string.format(fmt, who), kind = kind, victim = victim, who = whoName,
+                zone = zone or self:Zone(), level = lvlText, class = className }
             queued = true
             Flush(c)
         end
@@ -1633,11 +1646,6 @@ local function Ordinal(n)
     return n .. (last == 1 and "st" or last == 2 and "nd" or last == 3 and "rd" or "th")
 end
 
-local function FillRoast(template, me, victim, n)
-    local values = { me = me, victim = victim, n = tostring(n), nth = Ordinal(n) }
-    return (template:gsub("{(%a+)}", function(k) return values[k] end))
-end
-
 -- My edits: custom lines per tier, and built-in lines switched off by number
 local function RoastEdits()
     BB.db.roasts = BB.db.roasts or {}
@@ -1649,16 +1657,6 @@ local function RoastEdits()
         r.off[t] = r.off[t] or {}
     end
     return r
-end
-
--- Every line currently in use for a tier: built-in ones not switched off, plus mine
-local function RoastPool(tier)
-    local r, pool = RoastEdits(), {}
-    for i, line in ipairs(ROASTS[tier]) do
-        if not r.off[tier][i] then pool[#pool + 1] = line end
-    end
-    for _, line in ipairs(r.custom[tier]) do pool[#pool + 1] = line end
-    return pool
 end
 
 -- A whole extra message (roast, bounty news) for each enabled chat channel;
@@ -1678,10 +1676,10 @@ end
 function BB:AnnounceRoast(key, victim, times)
     if self.db.settings.roast == false then return end
     if not ROASTS[key] or not victim then return end
-    local pool = RoastPool(key)
-    if #pool == 0 then return end
-    self:AnnounceExtra(FillRoast(pool[math.random(#pool)], BB.Me(), victim, times))
+    local line = BB.Lines:Pick(key, { me = BB.Me(), victim = victim, n = times, nth = Ordinal(times) })
+    if line then self:AnnounceExtra(line) end
 end
+BB.ROASTS, BB.ROAST_LABEL, BB.RoastEdits, BB.Ordinal = ROASTS, ROAST_LABEL, RoastEdits, Ordinal
 
 -- /bboard roast [on|off|list|add|remove|restore|test] ...
 function BB:RoastCommand(arg, rawArg)
@@ -1691,58 +1689,15 @@ function BB:RoastCommand(arg, rawArg)
     if sub == "" then return self:SetRoast(s.roast == false) end
     if sub == "on" or sub == "off" then return self:SetRoast(sub == "on") end
 
+    -- /bboard roast <list|add|remove|restore|mine|test> <tier> [...]
     local tierWord, after = rest:match("^(%S*)%s*(.-)$")
-    local tier = ROAST_ALIASES[tierWord or ""]
     local rawAfter = rawRest:match("^%S*%s*(.-)$") or ""
-    if not tier then
-        self:Print("Roast commands (tiers: bully, camper, landlord):")
-        print("  /bboard roast on|off               - turn roasts on or off")
-        print("  /bboard roast list <tier>          - show the lines with their numbers")
-        print("  /bboard roast add <tier> <text>    - add a line; use {me} {victim} {n} {nth}")
-        print("  /bboard roast remove <tier> <#>    - switch a built-in line off, or delete one of yours")
-        print("  /bboard roast restore <tier>       - switch all built-in lines back on")
-        print("  /bboard roast test <tier>          - preview a random line (only you see it)")
+    if not ROAST_ALIASES[tierWord or ""] then
+        self:Print("Roasts: /bboard roast on|off, or /bboard roast <list|add|remove|restore|mine|test> <bully|camper|landlord> ...")
+        print("  The Lines editor (Settings tab, Edit lines) does all of this with buttons.")
         return
     end
-    local r = RoastEdits()
-    local builtIn, mine = ROASTS[tier], r.custom[tier]
-
-    if sub == "list" then
-        self:Print("%s roasts (%d in use):", ROAST_LABEL[tier], #RoastPool(tier))
-        for i, line in ipairs(builtIn) do
-            print(string.format("  %s%d. %s|r", r.off[tier][i] and "|cff666666(off) " or "|cffffffff", i, line))
-        end
-        for i, line in ipairs(mine) do
-            print(string.format("  |cff80ff80%d. %s|r", #builtIn + i, line))
-        end
-    elseif sub == "add" then
-        local text = rawAfter
-        if text == "" then self:Print("Usage: /bboard roast add %s <text>", tierWord) return end
-        if #text > 200 then self:Print("That line is too long for chat. Keep it under 200 characters.") return end
-        mine[#mine + 1] = text
-        self:Print("Added as #%d. Preview: %s", #builtIn + #mine, FillRoast(text, BB.Me(), "Brolly Dragonball", 10))
-    elseif sub == "remove" then
-        local n = tonumber(after)
-        if n and n >= 1 and n <= #builtIn then
-            r.off[tier][n] = true
-            self:Print("Built-in line #%d switched off. /bboard roast restore %s brings it back.", n, tierWord)
-        elseif n and n > #builtIn and n <= #builtIn + #mine then
-            table.remove(mine, n - #builtIn)
-            self:Print("Your line #%d deleted.", n)
-        else
-            self:Print("No line #%s. /bboard roast list %s shows the numbers.", tostring(after), tierWord)
-        end
-    elseif sub == "restore" then
-        wipe(r.off[tier])
-        self:Print("All built-in %s lines are back on. Your own lines are unchanged.", ROAST_LABEL[tier])
-    elseif sub == "test" then
-        local pool = RoastPool(tier)
-        if #pool == 0 then self:Print("No lines in use for %s.", ROAST_LABEL[tier]) return end
-        local n = tier == "bully" and 5 or tier == "spawncamper" and 10 or 20
-        self:Print("Preview: %s", FillRoast(pool[math.random(#pool)], BB.Me(), "Brolly Dragonball", n))
-    else
-        self:RoastCommand("", rawArg)
-    end
+    BB.Lines:Command(tierWord, sub, after, rawAfter, "/bboard roast <sub> " .. tierWord)
 end
 
 function BB:SetRoast(on)
@@ -1963,6 +1918,8 @@ local function Help()
     print("  /bboard roast ...    - repeat-kill roasts: on/off, list, add, remove, restore, test")
     print("  /bboard bounty <name> - put a bounty on an enemy player (or your target); list, remove <name>")
     print("  /bboard export       - copy the board as Discord-ready text")
+    print("  /bboard killmsg      - edit your kill post lines (or: killmsg add <text>, list, test, mine)")
+    print("  /bboard lines        - open the chat lines editor (kill posts, roasts, welcome)")
     print("  /bboard minimap      - show or hide the minimap button (reset puts it back in place)")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
@@ -1991,6 +1948,14 @@ SlashCmdList.BLOODBOARD = function(input)
         BB.Minimap:Command(arg)
     elseif cmd == "bounty" or cmd == "bounties" then
         BB.Hunt:Command(arg, rawArg)
+    elseif cmd == "lines" then
+        local pool, sub, rest = arg:match("^(%S*)%s*(%S*)%s*(.-)$")
+        local rawRest = rawArg:match("^%S*%s*%S*%s*(.-)$") or ""
+        if pool == "" then BB.LinesEditor:Show() else BB.Lines:Command(pool, sub, rest, rawRest) end
+    elseif cmd == "killmsg" or cmd == "killpost" then
+        local sub, rest = arg:match("^(%S*)%s*(.-)$")
+        local rawRest = rawArg:match("^%S*%s*(.-)$") or ""
+        if sub == "" then BB.LinesEditor:Show("kill") else BB.Lines:Command("kill", sub, rest, rawRest, "/bboard killmsg") end
     elseif cmd == "export" or cmd == "discord" then
         BB.Export:Show()
     elseif cmd == "share" then

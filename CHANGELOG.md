@@ -10,6 +10,7 @@
 - **Kill flash.** A quick red pulse around the screen edges on every killing blow. Turn it off in Settings.
 - **Discord export.** `/bboard export`, or the note button in the title bar, gives you the board as Discord-ready text to copy and paste.
 - **Welcome back the champ.** When yesterday's top killer logs in for the first time that day, a guildmate's Bloodboard greets them in guild chat with one of 8 lines, like "Look who it is: Extraspare Parts, yesterday's big killer with 6 killing blows." It posts once, from one guildmate. Turn it off in Settings.
+- **Your own kill posts.** Kill posts now pick from 10 built-in lines, and you can write your own with placeholders like `{who}`, `{zone}` and `{today}`. The new **Lines editor** (Settings → Kill lines, or `/bboard lines`) lets you add lines with a live preview, switch built-in ones off, or use only your own. It edits the roast and welcome lines too. From chat: `/bboard killmsg add <text>`.
 - **Update nudge.** Bloodboard tells you once when a guildmate runs a newer version, and names guildmates still on a version from before 2.0.
 - **A redesigned window** with Board, Stats, Bounties and Settings tabs. The top three killers stand on a podium, everyone else gets a bar showing their kills against the leader's, and your own row stays pinned below the list. Recent kills show the victim's level and a ×N tag for repeat kills.
 - **Stats tab.** Big numbers for today or lifetime, the callouts you earned today, the players you kill most and who kill you most, and your recent deaths.

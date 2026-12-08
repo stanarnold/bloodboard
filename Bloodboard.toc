@@ -10,6 +10,7 @@
 ## AddonCompartmentFuncOnLeave: Bloodboard_CompartmentLeave
 
 Core.lua
+Lines.lua
 Comm.lua
 Boards.lua
 Achievements.lua

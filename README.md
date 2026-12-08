@@ -49,14 +49,10 @@ Forever runs on the Midnight client, which blocks addons from reading the combat
 ## Achievements
 Bloodboard calls out multi-kills (Double Kill up to Massacre), kill streaks (Killing Spree at 3 up to Legendary at 30), First Blood, Revenge, taking the lead on the guild board, and killing the same player again and again in one day: **Bully!** at 5, **Spawn Camper!** at 10 and **Landlord!** at 20. Those three also post a roast of you to guild and party chat, for example "Team Guy has killed Brolly Dragonball 10 times today. This is officially a hostage situation." Each callout has 15 built-in roasts, picked at random. `/bboard roast` turns the roasts off.
 
-### Editing the roasts
-Your edits are saved with your Bloodboard settings, so addon updates keep them. The tiers are `bully`, `camper` and `landlord`.
+Roast lines are editable like every other chat line; see **Chat lines** below.
 
-- `/bboard roast list camper` shows every line with its number.
-- `/bboard roast add camper {me} has killed {victim} {n} times. Stop it.` adds your own line. Placeholders: `{me}` is your name, `{victim}` the player, `{n}` the count, and `{nth}` the count as "5th" or "10th".
-- `/bboard roast remove camper 4` switches off built-in line 4, or deletes it if it's one of yours.
-- `/bboard roast restore camper` turns all the built-in lines back on.
-- `/bboard roast test camper` previews a random line in your own chat. Each callout shows in big text and is spoken aloud.
+### Voice and on-screen callouts
+Each callout shows in big text and is spoken aloud.
 
 - Each callout plays a sound file from the `Sounds` folder if one exists. Otherwise WoW's built-in text-to-speech reads it. `Sounds\README.txt` lists the file names.
 - `/bboard voice` turns the voice on or off. The Settings tab also has this, plus a **Test** button.
@@ -68,6 +64,20 @@ Your edits are saved with your Bloodboard settings, so addon updates keep them. 
 - `/bboard voice volume 0-100` and `/bboard voice speed -10-10` change how the voice sounds.
 - `/bboard voice screen` turns the big on-screen text on or off.
 - `/bboard voice sounds` lists the sound file names.
+
+## Chat lines
+Bloodboard picks a random line each time it posts. You can write your own and choose which built-in lines are used for:
+- **Kill posts:** your guild and party message for a killing blow. Ten built-in lines, like "Killed Ma Luchona (58 Rogue) in Hillsbrad Foothills. 3 killing blows today." or "Sent Ma Luchona (58 Rogue) back to the graveyard from Hillsbrad Foothills."
+- **Roasts:** Bully, Spawn Camper and Landlord, 15 built-in lines each.
+- **Welcome:** the greeting for yesterday's top killer, 8 built-in lines.
+
+The easy way: **Settings tab → Kill lines** (or **Lines** next to roasts and the welcome), or `/bboard lines`. In the editor, type a line and press **Add**. You see a preview as you type. Untick built-in lines to stop using them, **Use only my lines** switches all of them off, and **Turn built-ins back on** undoes that. Hover over a line to see it filled in.
+
+Placeholders for kill posts: `{victim}`, `{who}` (name, level and class), `{zone}`, `{today}` (your count sentence, like "3 killing blows today."), `{kb}`, `{hk}`, `{honor}`, `{times}` (kills on that player today) and `{me}`. Roasts use `{me}`, `{victim}`, `{n}` and `{nth}` ("5th"). The welcome uses `{name}` and `{n}`.
+
+From chat: `/bboard killmsg add <text>`, `/bboard killmsg list`, `/bboard killmsg remove <#>`, `/bboard killmsg mine`, `/bboard killmsg restore` and `/bboard killmsg test`. The same commands work for any pool with `/bboard lines <kill|bully|camper|landlord|welcome> ...`, and `/bboard roast <command> <tier>` still works.
+
+When several kills land in one post, Bloodboard lists them all in one message instead of using a line. Your edits are saved with your settings, so updates keep them.
 
 ## Bounties
 Put a mark on an enemy player who's been a problem. The bounty goes out to every guildmate running Bloodboard, and the first one to land the killing blow collects it.

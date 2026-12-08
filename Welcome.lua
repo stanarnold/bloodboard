@@ -15,7 +15,7 @@ local BB = ns.BB
 local W = {}
 BB.Welcome = W
 
-local LINES = {
+local DEFAULTS = {
     "Look who it is: {name}, yesterday's big killer with {n} killing blows.",
     "Everyone hide. {name} just logged on, and yesterday they racked up {n} kills.",
     "All rise for {name}, yesterday's top killer ({n} killing blows).",
@@ -25,15 +25,19 @@ local LINES = {
     "Lock the doors. {name}, yesterday's top killer, just logged on.",
     "{name} is online. The other faction has been warned: {n} killing blows yesterday.",
 }
-W.LINES = LINES
+BB.Lines:Register("welcome", {
+    title = "Welcome back the champ",
+    vars = "{name} (yesterday's top killer) {n} (their killing blows)",
+    defaults = DEFAULTS,
+    sample = { name = "Extraspare Parts", n = 6 },
+})
 
 local pending        -- { day, name, claimedAt } while we're trying to welcome someone
 local lostRace
 local helloSent      -- once per session
 
 local function Line(name, n)
-    local s = LINES[math.random(#LINES)]
-    return (s:gsub("{name}", name):gsub("{n}", tostring(n)))
+    return BB.Lines:Pick("welcome", { name = name, n = n })
 end
 
 local function Enabled()
@@ -78,7 +82,8 @@ function W:OnMessage(kind, f, sender)
                 pending = nil
                 if not p or lostRace or BB.db.welcomed == day then return end
                 BB.db.welcomed = day
-                BB:AnnounceExtra(Line(p.name, p.n), true)
+                local line = Line(p.name, p.n)
+                if line then BB:AnnounceExtra(line, true) end
             end)
         end)
     elseif kind == "WC" then
