@@ -13,6 +13,8 @@ Copy the `Bloodboard` folder to `World of Warcraft\_forever_\Interface\AddOns\`.
 
 The horn button in the title bar posts the board you're viewing to guild chat, and the arrows button syncs with your guild. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
 
+The **minimap button** opens the board with a left-click and the Settings tab with a right-click. Drag it to move it around the minimap. Hide it from the Settings tab or with `/bboard minimap`, and use `/bboard minimap reset` to bring it back to its starting spot.
+
 ## Use
 - `/bboard`: open or close the board. You can also open it from the minimap AddOns menu.
 - `/bboard post [n]`: post today's top n killers to guild chat (5 if you leave out n).

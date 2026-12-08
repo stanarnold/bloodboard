@@ -7,6 +7,8 @@
 - **Settings tab.** Every option in one place, grouped into Announcements, Alerts, and Board & data. New buttons change the guild chat rate and how many days of history to keep. New switches turn off the on-screen callouts and the eye's ping.
 - **Title bar buttons** post the board to guild chat and sync with your guild. A status strip shows honor mode, when the board last synced and how many guildmates are running Bloodboard.
 - The window remembers where you dragged it.
+- **Minimap button.** Left-click opens the board, right-click opens Settings, and you can drag it around the minimap. Hide it in Settings or with `/bboard minimap`.
+- The addon list and AddOns menu now show the Bloodboard tally icon.
 
 ## Bloodboard 1.18.1
 

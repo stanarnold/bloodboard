@@ -830,6 +830,7 @@ local GROUPS = {
     { title = "Board & data", options = {
         { label = "Share my kills with the guild", get = Flag("shareKills", true), set = SetFlag("shareKills", "Sharing kills with guild") },
         { label = "Show yesterday's winners on login", get = Flag("dailyRecap", true), set = SetFlag("dailyRecap", "Daily recap on login") },
+        { label = "Minimap button", get = Flag("minimap", true), set = function(on) BB.Minimap:SetShown(on) end },
         { label = "Keep history", noCheck = true,
           buttons = { { label = function() return (BB.db.settings.keepDays or 30) .. " days" end,
                         tip = "How many days of boards to keep. Click to change.",

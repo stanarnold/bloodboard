@@ -4,7 +4,7 @@
 ## Author: Sadboize
 ## Version: @project-version@
 ## SavedVariables: BloodboardDB
-## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
+## IconTexture: Interface\AddOns\Bloodboard\Media\icon
 ## AddonCompartmentFunc: Bloodboard_Toggle
 ## AddonCompartmentFuncOnEnter: Bloodboard_CompartmentEnter
 ## AddonCompartmentFuncOnLeave: Bloodboard_CompartmentLeave
@@ -14,3 +14,4 @@ Comm.lua
 Achievements.lua
 Targeted.lua
 UI.lua
+Minimap.lua

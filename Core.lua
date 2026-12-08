@@ -40,6 +40,8 @@ local DEFAULTS = {
     showGuild    = true,  -- print guildmates' kills in chat
     keepDays     = 30,    -- how many days of boards to keep
     dailyRecap   = true,  -- show yesterday's winner on login
+    minimap      = true,  -- show the minimap button
+    minimapAngle = 220,   -- where the minimap button sits, degrees around the edge
 }
 
 -------------------------------------------------------------------------------
@@ -1841,6 +1843,7 @@ local function Help()
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
     print("  /bboard roast ...    - repeat-kill roasts: on/off, list, add, remove, restore, test")
+    print("  /bboard minimap      - show or hide the minimap button (reset puts it back in place)")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
     print("  /bboard testchat     - send a test message to guild chat")
@@ -1864,6 +1867,8 @@ SlashCmdList.BLOODBOARD = function(input)
     elseif cmd == "sync" then
         BB.Comm:RequestBoard(BB.Today(), true)
         BB:Print("Requested today's board from the guild.")
+    elseif cmd == "minimap" then
+        BB.Minimap:Command(arg)
     elseif cmd == "share" then
         s.shareKills = not s.shareKills
         BB:Print("Sharing kills with guild: %s", s.shareKills and "|cff00ff00on|r" or "|cffff0000off|r")
