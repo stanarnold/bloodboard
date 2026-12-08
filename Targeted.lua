@@ -78,7 +78,7 @@ local function Build()
     local ag = frame:CreateAnimationGroup()
     local a1 = ag:CreateAnimation("Alpha"); a1:SetFromAlpha(1); a1:SetToAlpha(0.35); a1:SetDuration(0.25); a1:SetOrder(1)
     local a2 = ag:CreateAnimation("Alpha"); a2:SetFromAlpha(0.35); a2:SetToAlpha(1); a2:SetDuration(0.25); a2:SetOrder(2)
-    ag:SetLoopingType("NONE")
+    if ag.SetLooping then ag:SetLooping("NONE") end
     frame.pulse = ag
 
     frame:EnableMouse(true)

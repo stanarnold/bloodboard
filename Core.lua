@@ -880,17 +880,17 @@ end
 --   * I'm solo and was fighting them   -> my killing blow (DoT, pet, ranged...)
 --   * otherwise                        -> an honorable kill only
 -- name may be nil when the death itself wasn't seen.
-function BB:CreditNoEventKill(name, classFile, honor)
+-- A kill the game sent no PARTY_KILL for: was it my killing blow? Checks my
+-- pet's target, then my own fight (solo, or my target in a group with no
+-- groupmate's pet on them). Returns victim, class, viaPet, reason, or nil.
+function BB:ClaimNoEventKill(name, classFile)
     local now = GetTime()
     local p = self.lastPetTarget
     if p and UnitExists("pet") and now - p.t < 10 and now - (p.used or 0) > 30
             and (not name or p.name == name) then
         p.used = now
         if self.lastEnemyTarget and self.lastEnemyTarget.name == p.name then self.lastEnemyTarget.used = now end
-        self:Log("  no PARTY_KILL; my pet was attacking %s - counting as my pet's killing blow", p.name)
-        self:CountKillingBlow(p.name, p.class or classFile, nil, true)
-        self:CreditHK(p.name, p.class or classFile, honor)
-        return
+        return p.name, p.class or classFile, true, "my pet was attacking " .. p.name
     end
     local t = self.lastEnemyTarget
     local fightingThem = t and now - t.t < 10 and now - (t.used or 0) > 30 and (not name or t.name == name)
@@ -906,11 +906,20 @@ function BB:CreditNoEventKill(name, classFile, honor)
         local victim = name or t.name
         local cls = classFile or (t and t.name == victim and t.class) or nil
         if t and t.name == victim then t.used = now end
-        self:Log("  no PARTY_KILL; %s and fighting %s - counting as my killing blow", IsInGroup() and "my target" or "solo", victim)
-        self:CountKillingBlow(victim, cls, nil, false)
+        return victim, cls, false, (IsInGroup() and "my target" or "solo") .. " and fighting " .. victim
+    end
+end
+
+function BB:CreditNoEventKill(name, classFile, honor)
+    local now = GetTime()
+    local victim, cls, viaPet, why = self:ClaimNoEventKill(name, classFile)
+    if victim then
+        self:Log("  no PARTY_KILL; %s - counting as my%s killing blow", why, viaPet and " pet's" or "")
+        self:CountKillingBlow(victim, cls, nil, viaPet)
         self:CreditHK(victim, cls, honor)
         return
     end
+    local t = self.lastEnemyTarget
     if not name and t and now - t.t < 10 and now - (t.used or 0) > 30 then
         t.used = now
         name, classFile = t.name, t.class
@@ -1037,6 +1046,18 @@ function BB:CountAssist(guid)
         return
     end
     if not self:InWorldPvP() then return end
+
+    -- A trivial (gray) kill gives no honor, and a pet's killing blow sends no
+    -- PARTY_KILL either, so this death is the only sign of it. If it was my
+    -- kill (my pet's target, or my own fight), count the killing blow.
+    if not self.db.settings.honorOnly then
+        local victim, cls, viaPet, why = self:ClaimNoEventKill(e.name, e.class)
+        if victim then
+            self:Log("  no PARTY_KILL and no honor; %s - counting as my%s killing blow (trivial kill)", why, viaPet and " pet's" or "")
+            self:CountKillingBlow(victim, cls, e.level, viaPet)
+            return
+        end
+    end
 
     local day, zone = BB.Today(), self:Zone()
     local kb, hk, as = self:MyToday()

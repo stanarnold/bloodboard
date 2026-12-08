@@ -24,6 +24,10 @@
 - `/bboard post` now posts the weekly board.
 - The window remembers where you dragged it, and the addon list shows the Bloodboard tally icon.
 
+### Fixed
+- Trivial (gray) kills made by your pet now count as killing blows. They give no honor and the game sends no kill event for a pet's blow, so they used to count only as assists.
+- The targeted-warning eye failed to build on Forever (an error when an enemy first targeted you), so it never showed. It works now.
+
 ### Notes
 - Everyone in the guild should update. Guildmates on older versions still sync the daily boards, but they won't see bounties, the all-time board or each other's versions.
 - The week follows the game's weekly reset day, read from the game, so EU realms reset on Wednesday. Weeks are counted in whole server days.
