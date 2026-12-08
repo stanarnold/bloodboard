@@ -44,6 +44,7 @@ local DEFAULTS = {
     minimapAngle = 220,   -- where the minimap button sits, degrees around the edge
     killFlash    = true,  -- red pulse at the screen edges on a killing blow
     huntAlerts   = true,  -- on-screen alert when a bounty target or my nemesis is nearby
+    welcomeTop   = true,  -- greet yesterday's top killer in guild chat when they first log in
 }
 
 -------------------------------------------------------------------------------

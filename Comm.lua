@@ -19,6 +19,8 @@
 --   BC^proto^day^victim^killer^t                 a bounty was collected
 --   BR^proto^day^victim^t                        a bounty was taken down
 --   BQ^proto^day                                 "please send me the open bounties"
+--   HI^proto^day^first                           I just logged in (first = 1: first login of the server day)
+--   WC^proto^day^name                            I'm posting the welcome for yesterday's top killer
 --
 -- Every count is merged with "highest wins", so messages can arrive in any order,
 -- twice, or from several people without double counting.
@@ -131,6 +133,12 @@ end
 function Comm:SendBountyRemoved(victim, t)
     Send(table.concat({ "BR", BB.PROTO, BB.Today(), clean(victim), t or 0 }, SEP))
 end
+function Comm:SendHello(first)
+    Send(table.concat({ "HI", BB.PROTO, BB.Today(), first and 1 or 0, V() }, SEP))
+end
+function Comm:SendWelcomeClaim(day, name)
+    Send(table.concat({ "WC", BB.PROTO, day, clean(name) }, SEP))
+end
 function Comm:RequestBounties()
     Send(table.concat({ "BQ", BB.PROTO, BB.Today() }, SEP))
 end
@@ -206,8 +214,8 @@ function Comm:OnMessage(prefix, msg, channel, sender)
     if not proto or proto > BB.PROTO + 5 or not day then return end
 
     -- Version check: 2.0+ clients add their version to K, T, Q and H messages
-    local vField = (kind == "K" and f[10]) or (kind == "T" and f[7]) or (kind == "Q" and f[4]) or (kind == "H" and f[6]) or (kind == "L" and f[10])
-    if kind == "K" or kind == "T" or kind == "Q" or kind == "H" or kind == "L" then
+    local vField = (kind == "K" and f[10]) or (kind == "T" and f[7]) or (kind == "Q" and f[4]) or (kind == "H" and f[6]) or (kind == "L" and f[10]) or (kind == "HI" and f[5])
+    if kind == "K" or kind == "T" or kind == "Q" or kind == "H" or kind == "L" or kind == "HI" then
         self:NoteVersion(sender, vField ~= "" and vField or nil)
     end
 
@@ -219,6 +227,11 @@ function Comm:OnMessage(prefix, msg, channel, sender)
         for entry in (f[4] or ""):gmatch("[^,]+") do
             local name, kb, hk, as, hn, hkb, best = entry:match("^([^:]+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
             if name and not BB:IsMyName(name) and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then changed = true end
+        end
+    elseif kind == "HI" or kind == "WC" then
+        if BB.Welcome then
+            local ok, err = pcall(BB.Welcome.OnMessage, BB.Welcome, kind, f, sender)
+            if not ok then BB:Log("ERROR in welcome sync: %s", tostring(err)) end
         end
     elseif kind == "BN" or kind == "BC" or kind == "BR" or kind == "BQ" then
         if BB.Hunt then

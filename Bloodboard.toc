@@ -17,5 +17,6 @@ Targeted.lua
 Hunt.lua
 Flash.lua
 Export.lua
+Welcome.lua
 UI.lua
 Minimap.lua

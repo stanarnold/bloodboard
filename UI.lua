@@ -866,6 +866,7 @@ local GROUPS = {
             { label = "Test", tip = "Send a test line to guild chat", click = function() SlashCmdList.BLOODBOARD("testchat") end },
           } },
         { label = "Party / raid chat", get = Flag("groupChat", true), set = function(on) BB:SetGroupChat(on) end },
+        { label = "Welcome back yesterday's top killer", get = Flag("welcomeTop", true), set = SetFlag("welcomeTop", "Top killer welcome") },
         { label = "Only my killing blows", get = Flag("kbOnly", true), set = function(on) BB:SetKBOnly(on) end },
         { label = "Honor mode", sub = "only kills that give honor", get = Flag("honorOnly", false),
           set = function(on) BB:SetHonorOnly(on) end },

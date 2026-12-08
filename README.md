@@ -16,6 +16,8 @@ The title bar has four buttons: **copy for Discord** (the note), **post to guild
 
 On Mondays the login recap also names last week's champion and the week's top honor earner.
 
+When yesterday's top killer logs in for the first time that day, one guildmate's Bloodboard greets them in guild chat ("Look who it is..."). It only happens once a day, only when the top killer runs Bloodboard 2.0 or later, and only from guildmates with guild announcements on. Turn it off in Settings (Welcome back yesterday's top killer).
+
 The **minimap button** opens the board with a left-click and the Settings tab with a right-click. Drag it to move it around the minimap. Hide it from the Settings tab or with `/bboard minimap`, and use `/bboard minimap reset` to bring it back to its starting spot.
 
 ## Use
