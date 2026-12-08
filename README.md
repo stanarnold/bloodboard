@@ -5,20 +5,28 @@ A world PvP kill tracker for WoW: Forever. It records your kills outside battleg
 ## Install
 Copy the `Bloodboard` folder to `World of Warcraft\_forever_\Interface\AddOns\`. Your Forever install folder may have a different name. Every guildmate who wants to appear on the board needs the addon too.
 
+## The window
+`/bboard` opens a window with three tabs along the bottom:
+- **Board:** the day's top killers. The top three stand on a podium, everyone else is listed below with a bar showing their kills against the leader's, and your own row stays pinned at the bottom of the list. Switch between **All kills** and **Honor**, and use the arrows to look at earlier days. **Recent kills** shows the latest guild kills with the victim's level, the zone and a ×N tag for repeat kills.
+- **Stats:** your killing blows, HKs, assists, deaths, K/D and kill honor, today or lifetime, plus the callouts you earned today, the players you kill most, the players who kill you most and your recent deaths.
+- **Settings:** every option, grouped into Announcements, Alerts, and Board & data.
+
+The horn button in the title bar posts the board you're viewing to guild chat, and the arrows button syncs with your guild. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
+
 ## Use
 - `/bboard`: open or close the board. You can also open it from the minimap AddOns menu.
 - `/bboard post [n]`: post today's top n killers to guild chat (5 if you leave out n).
 - `/bboard sync`: ask your guildmates for today's board.
 - `/bboard share`: turn sharing your kills with the guild on or off.
-- `/bboard chat`, or the checkbox in the window: post your killing blows in guild chat. This is on by default. Kills from one fight go out together once you leave combat.
+- `/bboard chat`, or the Settings tab: post your killing blows in guild chat. This is on by default. Kills from one fight go out together once you leave combat.
 - `/bboard rate <seconds>`: the minimum gap between guild announcements, from 0 to 600 seconds. 0 means once per fight. The default is 30.
 - `/bboard testchat`: send a test message to guild chat.
 
 The game blocks addons from posting chat messages while you are in combat. Kill announcements wait until you leave combat, then post.
 - `/bboard feed`: turn the chat messages for guildmates' kills on or off.
-- `/bboard stats`, or the **My stats** button: open the stats panel. It shows today's and lifetime kills, honor, deaths and K/D, the players you kill most, the players who kill you most, and your recent deaths.
-- `/bboard party`, or the checkbox in the window: post your killing blows in party or raid chat while you're grouped. This is on by default.
-- `/bboard kbonly`, or the "Only announce my killing blows" checkbox: when on (the default), only your killing blows are announced. When off, HKs and assists are announced too.
+- `/bboard stats`, or the **Stats** tab: open the window on the Stats tab. It shows today's and lifetime kills, honor, deaths and K/D, the players you kill most, the players who kill you most, and your recent deaths.
+- `/bboard party`, or the Settings tab: post your killing blows in party or raid chat while you're grouped. This is on by default.
+- `/bboard kbonly`, or "Only my killing blows" on the Settings tab: when on (the default), only your killing blows are announced. When off, HKs and assists are announced too.
 
 ## How it counts
 - **Killing blows (KBs)** come from `PARTY_KILL` when you or your pet land the final hit on a player. The board ranks by KBs.
@@ -26,7 +34,7 @@ The game blocks addons from posting chat messages while you are in combat. Kill 
 - **Assists** are kills of enemy players you were fighting where you got neither the killing blow nor honor, such as gray targets someone else finished. "Fighting" means that while you were in combat, the enemy was your target, focus or mouseover, or was targeting you. You also have to see them die, through your target or their nameplate. This is a best guess because the combat log is closed.
 - Nothing is counted inside battlegrounds or arenas.
 - **Honor board:** the window has two tabs. **All kills** ranks by killing blows. **Honor** ranks by kill honor earned that day, so killing a high-level player counts for more than a low-level one, then by honor killing blows (killing blows that gave honor). Honor from quests and other sources doesn't count. Both boards sync with your guild.
-- **Honor mode** (off by default): opens the board on the Honor tab and only announces killing blows that gave honor. Callouts like streaks and multi-kills only count those too, and your chat posts start with **[Bloodboard HM]**. Every kill is still recorded for both boards. Turn it on with the checkbox in the window or `/bboard honor`.
+- **Honor mode** (off by default): opens the board on the Honor tab and only announces killing blows that gave honor. Callouts like streaks and multi-kills only count those too, and your chat posts start with **[Bloodboard HM]**. Every kill is still recorded for both boards. Turn it on in the Settings tab or `/bboard honor`.
 - Each day runs midnight to midnight on the server's clock, the same time as the in-game calendar, so the whole guild shares one reset time.
 
 Forever runs on the Midnight client, which blocks addons from reading the combat log. That's why kills come from the two events above.
@@ -44,7 +52,7 @@ Your edits are saved with your Bloodboard settings, so addon updates keep them. 
 - `/bboard roast test camper` previews a random line in your own chat. Each callout shows in big text and is spoken aloud.
 
 - Each callout plays a sound file from the `Sounds` folder if one exists. Otherwise WoW's built-in text-to-speech reads it. `Sounds\README.txt` lists the file names.
-- `/bboard voice` turns the voice on or off. The window also has a checkbox for this, plus a **Test** button.
+- `/bboard voice` turns the voice on or off. The Settings tab also has this, plus a **Test** button.
 - `/bboard voice list` shows the text-to-speech voices, and `/bboard voice <number>` picks one.
 - `/bboard voice test <name>` plays a callout, for example `/bboard voice test triplekill`. `/bboard voice test all` plays every callout in a row.
 - Each callout starts with one of WoW's original orc battle cries, such as the charge shout, a cheer, a taunt, a laugh or "Congratulations!". `/bboard voice cry` turns the battle cries on or off.
@@ -57,7 +65,7 @@ Your edits are saved with your Bloodboard settings, so addon updates keep them. 
 ## Targeted warning
 While an enemy player has you targeted, a small eye icon appears near the top-middle of your screen. It shows a count when several enemies are targeting you. Hover over it to see who they are. When a new enemy targets you, you hear a soft ping, at most once every few seconds.
 
-- `/bboard eye` turns the warning on or off. The window also has a checkbox for this, plus a **Move** button.
+- `/bboard eye` turns the warning on or off. The Settings tab also has this, plus a **Move** button.
 - `/bboard eye sound` turns the ping on or off.
 - `/bboard eye move` lets you drag the eye to a new spot. `/bboard eye lock` saves the position, and `/bboard eye reset` puts it back where it started.
 

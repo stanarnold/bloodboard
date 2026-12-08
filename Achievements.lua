@@ -163,6 +163,13 @@ function Ach:Trigger(entry, detail)
     if BB.db.settings.achievements == false then return end
     BB.db.achCounts = BB.db.achCounts or {}
     BB.db.achCounts[entry.key] = (BB.db.achCounts[entry.key] or 0) + 1
+    -- today's callouts, for the Stats tab
+    local today = BB.Today()
+    if not (BB.db.achToday and BB.db.achToday.day == today) then BB.db.achToday = { day = today, list = {} } end
+    local list, label = BB.db.achToday.list, entry.text .. (detail and (" " .. detail) or "")
+    local found
+    for _, a in ipairs(list) do if a.label == label then a.n = a.n + 1; found = true break end end
+    if not found then list[#list + 1] = { key = entry.key, text = entry.text, detail = detail, label = label, n = 1 } end
     BB:Print("|cffff3030%s|r%s", entry.text, detail and (" " .. detail) or "")
     if detail then
         local copy = {}

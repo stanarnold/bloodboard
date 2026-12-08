@@ -144,6 +144,10 @@ function Comm:OnMessage(prefix, msg, channel, sender)
     end
     sender = BB.Norm(sender)
     if not sender then return end
+    -- who else runs Bloodboard, and when we last heard from the guild (status strip)
+    Comm.peers = Comm.peers or {}
+    Comm.peers[sender] = GetTime()
+    Comm.lastRecv = GetServerTime()
 
     local f = split(msg)
     local kind, proto, day = f[1], tonumber(f[2]), f[3]

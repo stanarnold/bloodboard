@@ -1,312 +1,669 @@
--- Bloodboard window: daily top killers, your stats, and the guild kill feed
+-- Bloodboard window: three tabs (Board, Stats, Settings) in one frame.
+-- Board: podium for the top 3, the rest of the day's killers, your pinned row
+-- and the guild kill feed. Stats: your numbers today and lifetime. Settings:
+-- every option, grouped.
 
 local _, ns = ...
 local BB = ns.BB
 local UI = {}
 BB.UI = UI
 
-local ROWS, FEED_ROWS = 10, 8
-local viewOffset = 0   -- 0 = today, -1 = yesterday, ...
+local W, H = 400, 640          -- window size (tabs hang below it)
+local HEADER, STATUS = 46, 26  -- title bar and status strip heights
+local LIST_ROWS, FEED_ROWS = 7, 7
+local viewOffset = 0           -- 0 = today, -1 = yesterday, ...
 
-local function Ago(t)
-    local d = GetServerTime() - (t or 0)
-    if d < 60 then return "now" end
-    if d < 3600 then return math.floor(d / 60) .. "m" end
-    if d < 86400 then return math.floor(d / 3600) .. "h" end
-    return math.floor(d / 86400) .. "d"
+local MEDIA = "Interface\\AddOns\\Bloodboard\\Media\\"
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local FRIZ, NARROW = "Fonts\\FRIZQT__.TTF", "Fonts\\ARIALN.TTF"
+
+-- palette
+local C = {
+    bg     = { 0.075, 0.058, 0.050, 0.97 },
+    panel  = { 0.118, 0.092, 0.080, 1 },
+    panel2 = { 0.100, 0.078, 0.068, 1 },
+    border = { 0.353, 0.275, 0.188, 1 },
+    line   = { 0.239, 0.188, 0.141, 1 },
+    blood  = { 0.639, 0.067, 0.165, 1 },
+    gold   = { 1.000, 0.820, 0.000 },
+    text   = { 0.910, 0.863, 0.769 },
+    muted  = { 0.659, 0.612, 0.525 },
+    silver = { 0.553, 0.553, 0.600, 1 },
+    bronze = { 0.541, 0.353, 0.212, 1 },
+    goldB  = { 0.831, 0.647, 0.165, 1 },
+}
+local MUTED_HEX, GOLD_HEX, BLOODTXT_HEX = "|cffa89c86", "|cffffd100", "|cffff8c5a"
+
+-------------------------------------------------------------------------------
+-- Small builders
+-------------------------------------------------------------------------------
+
+local fonts = {}
+local function Font(face, size, flags)
+    local key = face .. size .. (flags or "")
+    if not fonts[key] then
+        local f = CreateFont("BloodboardFont" .. (#fonts + 1) .. size)
+        fonts[#fonts + 1] = f
+        f:SetFont(face, size, flags or "")
+        fonts[key] = f
+    end
+    return fonts[key]
 end
 
-local function Line(parent, size, x, y, w, justify)
-    local fs = parent:CreateFontString(nil, "OVERLAY", size or "GameFontHighlightSmall")
-    fs:SetPoint("TOPLEFT", x, y)
-    fs:SetWidth(w)
+local function Text(parent, face, size, color, justify, flags)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(Font(face, size, flags))
+    local c = color or C.text
+    fs:SetTextColor(c[1], c[2], c[3])
     fs:SetJustifyH(justify or "LEFT")
     fs:SetWordWrap(false)
     return fs
 end
 
+local function Skin(f, bg, border, edge)
+    if not f.SetBackdrop then Mixin(f, BackdropTemplateMixin) end
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = edge or 1 })
+    f:SetBackdropColor(unpack(bg or C.panel))
+    f:SetBackdropBorderColor(unpack(border or C.border))
+end
+
+local function Box(parent, bg, border, edge)
+    local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    Skin(f, bg, border, edge)
+    return f
+end
+
+local function Rule(parent, y)
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    t:SetColorTexture(unpack(C.line))
+    t:SetHeight(1)
+    t:SetPoint("TOPLEFT", 12, y)
+    t:SetPoint("TOPRIGHT", -12, y)
+    return t
+end
+
+local function Tip(btn, text)
+    btn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(type(text) == "function" and text() or text, 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- Flat text button, e.g. "Test", "Move", "30 days"
+local function SmallButton(parent, label, onClick, width)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    Skin(b, { 0.165, 0.122, 0.098, 1 }, C.border)
+    b:SetHeight(20)
+    b.text = Text(b, NARROW, 12, C.text, "CENTER")
+    b.text:SetPoint("CENTER", 0, 0)
+    function b:SetLabel(s)
+        self.text:SetText(s)
+        self:SetWidth(width or math.max(40, self.text:GetStringWidth() + 18))
+    end
+    b:SetLabel(label)
+    b:SetScript("OnClick", onClick)
+    b:HookScript("OnEnter", function(self) self:SetBackdropBorderColor(0.80, 0.62, 0.30, 1) end)
+    b:HookScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(C.border)) end)
+    return b
+end
+
+-- Square icon button for the title bar and day arrows
+local function IconButton(parent, texture, size, tip, onClick)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    Skin(b, { 0.141, 0.110, 0.090, 1 }, C.border)
+    b:SetSize(size, size)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 4, -4)
+    b.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+    if texture then b.icon:SetTexture(texture) end
+    b:SetScript("OnClick", onClick)
+    if tip then Tip(b, tip) end
+    b:HookScript("OnEnter", function(self) self:SetBackdropBorderColor(0.80, 0.62, 0.30, 1) end)
+    b:HookScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(C.border)) end)
+    return b
+end
+
+-- Two-way toggle ("All kills | Honor", "Today | Lifetime")
+local function Segmented(parent, labels, onPick)
+    local holder = Box(parent, C.panel2, C.border)
+    holder:SetHeight(24)
+    holder.buttons = {}
+    for i, label in ipairs(labels) do
+        local b = CreateFrame("Button", nil, holder)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b.text = Text(b, NARROW, 13, C.text, "CENTER")
+        b.text:SetPoint("CENTER")
+        b.text:SetText(label)
+        b:SetScript("OnClick", function() onPick(i) end)
+        holder.buttons[i] = b
+    end
+    function holder:Layout()
+        local w = self:GetWidth() or 0
+        if w <= 2 then return end
+        local n = #self.buttons
+        for i, b in ipairs(self.buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", 1 + (i - 1) * (w - 2) / n, -1)
+            b:SetSize((w - 2) / n, 22)
+        end
+    end
+    holder:SetScript("OnSizeChanged", holder.Layout)
+    function holder:Select(i)
+        self:Layout()
+        for j, b in ipairs(self.buttons) do
+            if j == i then
+                b.bg:SetColorTexture(unpack(C.blood)); b.text:SetTextColor(1, 0.95, 0.88)
+            else
+                b.bg:SetColorTexture(0, 0, 0, 0); b.text:SetTextColor(0.71, 0.66, 0.56)
+            end
+        end
+    end
+    return holder
+end
+
+-- Our own checkbox: dark square, blood-red with a tick when on
+local function Check(parent)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(16, 16)
+    Skin(b, { 0.055, 0.043, 0.035, 1 }, { 0.478, 0.369, 0.243, 1 })
+    b.tick = b:CreateTexture(nil, "OVERLAY")
+    b.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    b.tick:SetPoint("TOPLEFT", -3, 3)
+    b.tick:SetPoint("BOTTOMRIGHT", 3, -3)
+    function b:SetOn(on)
+        self.on = on and true or false
+        if self.on then
+            self:SetBackdropColor(unpack(C.blood)); self:SetBackdropBorderColor(0.83, 0.33, 0.25, 1); self.tick:Show()
+        else
+            self:SetBackdropColor(0.055, 0.043, 0.035, 1); self:SetBackdropBorderColor(0.478, 0.369, 0.243, 1); self.tick:Hide()
+        end
+    end
+    return b
+end
+
+local function ClassName(name)
+    return BB.Colorize(name, BB:ClassOf(name))
+end
+
+local function NiceDay(day)
+    local y, m, d = day:match("^(%d+)-(%d+)-(%d+)$")
+    if not y then return day end
+    return date("%a, %b %d", time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 }))
+end
+
+local function Ago(t)
+    local d = GetServerTime() - (t or 0)
+    if d < 60 then return "just now" end
+    if d < 3600 then return math.floor(d / 60) .. " min ago" end
+    if d < 86400 then return math.floor(d / 3600) .. " h ago" end
+    return math.floor(d / 86400) .. " d ago"
+end
+
+-------------------------------------------------------------------------------
+-- Frame, title bar, tabs, status strip
+-------------------------------------------------------------------------------
+
 function UI:Build()
     if self.frame then return end
-    local f = CreateFrame("Frame", "BloodboardFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(360, 624)
+    local f = CreateFrame("Frame", "BloodboardFrame", UIParent, "BackdropTemplate")
+    f:SetSize(W, H)
     f:SetPoint("CENTER")
+    f:SetFrameStrata("HIGH")
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        BB.db.settings.windowPos = { point, rel, x, y }
+    end)
     f:SetClampedToScreen(true)
     f:Hide()
+    Skin(f, C.bg, C.border, 2)
     tinsert(UISpecialFrames, "BloodboardFrame")   -- Escape closes it
-    f.TitleText:SetText("Bloodboard |cffc41e3a·|r " .. BB.GUILD)
-    local credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    credit:SetPoint("BOTTOMRIGHT", -16, 174)   -- gap between recent kills and the options
-    credit:SetText("by " .. BB.AUTHOR)
+    local pos = BB.db and BB.db.settings.windowPos
+    if pos then f:ClearAllPoints(); f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) end
     self.frame = f
 
-    -- Day header with prev/next
-    local prev = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    prev:SetSize(24, 20); prev:SetPoint("TOPLEFT", 12, -30); prev:SetText("<")
-    prev:SetScript("OnClick", function() viewOffset = math.max(viewOffset - 1, -(BB.db.settings.keepDays - 1)); UI:Refresh() end)
-    local nxt = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    nxt:SetSize(24, 20); nxt:SetPoint("TOPRIGHT", -12, -30); nxt:SetText(">")
-    nxt:SetScript("OnClick", function() viewOffset = math.min(viewOffset + 1, 0); UI:Refresh() end)
-    self.dayText = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    self.dayText:SetPoint("TOP", 0, -33)
-
-    -- Board tabs: All kills / Honor
-    self.tab = BB.db.settings.honorOnly and "honor" or "all"
-    local function Tab(key, label, x)
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(110, 20); b:SetPoint("TOP", x, -52)
-        b.label = label
-        b:SetScript("OnClick", function() UI.tab = key; UI:Refresh() end)
-        return b
+    -- Title bar
+    local bar = f:CreateTexture(nil, "BORDER")
+    bar:SetPoint("TOPLEFT", 2, -2)
+    bar:SetPoint("TOPRIGHT", -2, -2)
+    bar:SetHeight(HEADER - 2)
+    bar:SetTexture(WHITE)
+    if bar.SetGradient and CreateColor then
+        bar:SetGradient("VERTICAL", CreateColor(0.10, 0.075, 0.067, 1), CreateColor(0.165, 0.114, 0.094, 1))
+    else
+        bar:SetColorTexture(0.13, 0.09, 0.08, 1)
     end
-    self.tabAll = Tab("all", "All kills", -58)
-    self.tabHonor = Tab("honor", "Honor", 58)
+    local barLine = f:CreateTexture(nil, "ARTWORK")
+    barLine:SetColorTexture(unpack(C.line))
+    barLine:SetPoint("TOPLEFT", 2, -HEADER)
+    barLine:SetPoint("TOPRIGHT", -2, -HEADER)
+    barLine:SetHeight(1)
 
-    -- Column headers (their text depends on the tab)
-    local h1 = Line(f, "GameFontNormalSmall", 18, -76, 200); h1:SetText("#   Killer")
-    self.h2 = Line(f, "GameFontNormalSmall", 200, -76, 45, "RIGHT")
-    self.h3 = Line(f, "GameFontNormalSmall", 245, -76, 45, "RIGHT")
-    self.h4 = Line(f, "GameFontNormalSmall", 290, -76, 45, "RIGHT")
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(MEDIA .. "icon")
+    icon:SetSize(32, 32)
+    icon:SetPoint("TOPLEFT", 8, -7)
+    local title = Text(f, FRIZ, 16, C.gold)
+    title:SetPoint("TOPLEFT", 46, -9)
+    title:SetText("BLOODBOARD")
+    local sub = Text(f, NARROW, 12, C.muted)
+    sub:SetPoint("TOPLEFT", 46, -28)
+    sub:SetText(BB.GUILD .. " \194\183 by " .. BB.AUTHOR)
 
-    self.rows = {}
-    for i = 1, ROWS do
-        local y = -92 - (i - 1) * 16
-        self.rows[i] = {
-            name = Line(f, i <= 3 and "GameFontHighlight" or "GameFontHighlightSmall", 18, y, 180),
-            kb   = Line(f, "GameFontHighlightSmall", 200, y, 45, "RIGHT"),
-            hk   = Line(f, "GameFontHighlightSmall", 245, y, 45, "RIGHT"),
-            as   = Line(f, "GameFontHighlightSmall", 290, y, 45, "RIGHT"),
-        }
-    end
-    self.empty = Line(f, "GameFontDisableSmall", 18, -92, 320, "CENTER")
-
-    -- My stats
-    self.mine = Line(f, "GameFontNormalSmall", 18, -262, 320)
-
-    -- Guild feed
-    local fh = Line(f, "GameFontNormal", 18, -288, 320); fh:SetText("Recent kills")
-    self.feed = {}
-    for i = 1, FEED_ROWS do
-        self.feed[i] = Line(f, "GameFontHighlightSmall", 18, -308 - (i - 1) * 15, 320)
-    end
-
-    -- Honor mode
-    local hcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    hcb:SetSize(22, 22)
-    hcb:SetPoint("BOTTOMLEFT", 12, 148)
-    hcb.label = hcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hcb.label:SetPoint("LEFT", hcb, "RIGHT", 2, 0)
-    hcb.label:SetText("Honor mode: only announce kills that give honor")
-    hcb:SetScript("OnClick", function(btn) BB:SetHonorOnly(btn:GetChecked()) end)
-    self.honorToggle = hcb
-
-    -- Targeted warning
-    local tcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    tcb:SetSize(22, 22)
-    tcb:SetPoint("BOTTOMLEFT", 12, 126)
-    tcb.label = tcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    tcb.label:SetPoint("LEFT", tcb, "RIGHT", 2, 0)
-    tcb.label:SetText("Show an eye when enemies target me")
-    tcb:SetScript("OnClick", function(btn) BB.Targeted:SetEnabled(btn:GetChecked()) end)
-    self.targetToggle = tcb
-    local mv = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    mv:SetSize(48, 20)
-    mv:SetPoint("BOTTOMRIGHT", -14, 127)
-    mv:SetText("Move")
-    mv:SetScript("OnClick", function()
-        BB.Targeted:Command(BB.db.settings.eyeUnlocked and "lock" or "move")
-    end)
-
-    -- Achievement voice-over
-    local vcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    vcb:SetSize(22, 22)
-    vcb:SetPoint("BOTTOMLEFT", 12, 104)
-    vcb.label = vcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    vcb.label:SetPoint("LEFT", vcb, "RIGHT", 2, 0)
-    vcb.label:SetText("Voice-over for multi-kills, streaks and more")
-    vcb:SetScript("OnClick", function(btn)
-        BB.db.settings.achVoice = btn:GetChecked() and true or false
-        BB:Print("Achievement voice-over: %s", BB.db.settings.achVoice and "|cff00ff00on|r" or "|cffff0000off|r")
-    end)
-    self.voiceToggle = vcb
-    local vt = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    vt:SetSize(48, 20)
-    vt:SetPoint("BOTTOMRIGHT", -14, 105)
-    vt:SetText("Test")
-    vt:SetScript("OnClick", function() BB.Ach:Test() end)
-
-    -- Killing blows only
-    local kcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    kcb:SetSize(22, 22)
-    kcb:SetPoint("BOTTOMLEFT", 12, 82)
-    kcb.label = kcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    kcb.label:SetPoint("LEFT", kcb, "RIGHT", 2, 0)
-    kcb.label:SetText("Only announce my killing blows")
-    kcb:SetScript("OnClick", function(btn) BB:SetKBOnly(btn:GetChecked()) end)
-    self.kbOnlyToggle = kcb
-
-    -- Party/raid chat opt-in
-    local gcb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    gcb:SetSize(22, 22)
-    gcb:SetPoint("BOTTOMLEFT", 12, 60)
-    gcb.label = gcb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    gcb.label:SetPoint("LEFT", gcb, "RIGHT", 2, 0)
-    gcb.label:SetText("Announce kills in party/raid chat")
-    gcb:SetScript("OnClick", function(btn) BB:SetGroupChat(btn:GetChecked()) end)
-    self.groupToggle = gcb
-
-    -- Guild chat opt-in
-    local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    cb:SetSize(22, 22)
-    cb:SetPoint("BOTTOMLEFT", 12, 38)
-    cb.label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    cb.label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-    cb.label:SetText("Announce kills in guild chat")
-    cb:SetScript("OnClick", function(btn) BB:SetGuildChat(btn:GetChecked()) end)
-    self.chatToggle = cb
-
-    local test = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    test:SetSize(48, 20)
-    test:SetPoint("BOTTOMRIGHT", -14, 39)
-    test:SetText("Test")
-    test:SetScript("OnClick", function() SlashCmdList.BLOODBOARD("testchat") end)
-
-    -- Buttons
-    local post = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    post:SetSize(106, 22); post:SetPoint("BOTTOMLEFT", 14, 12); post:SetText("Post to guild")
-    local stats = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    stats:SetSize(106, 22); stats:SetPoint("BOTTOM", 0, 12); stats:SetText("My stats")
-    stats:SetScript("OnClick", function() UI:ToggleStats() end)
-    post:SetScript("OnClick", function() BB:PostToGuild(5, UI.tab) end)
-    local sync = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    sync:SetSize(106, 22); sync:SetPoint("BOTTOMRIGHT", -14, 12); sync:SetText("Sync")
-    sync:SetScript("OnClick", function()
+    local close = IconButton(f, "Interface\\Buttons\\UI-StopButton", 24, "Close", function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -10, -11)
+    local sync = IconButton(f, "Interface\\Buttons\\UI-RefreshButton", 24, "Sync the board with the guild", function()
         BB.Comm:RequestBoard(BB.Today(viewOffset), true)
         BB:Print("Requested the board from the guild.")
     end)
+    sync:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    local post = IconButton(f, "Interface\\Icons\\INV_Misc_Horn_01", 24, function()
+        return UI.tab == "honor" and "Post the Honor board to guild chat" or "Post the top killers to guild chat"
+    end, function() BB:PostToGuild(5, UI.tab) end)
+    post.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    post:SetPoint("RIGHT", sync, "LEFT", -6, 0)
 
-    f:SetScript("OnShow", function() UI:Refresh() end)
-end
+    -- Pages share the space between the title bar and the status strip
+    self.pages = {}
+    for _, key in ipairs({ "board", "stats", "settings" }) do
+        local p = CreateFrame("Frame", nil, f)
+        p:SetPoint("TOPLEFT", 2, -(HEADER + 1))
+        p:SetPoint("BOTTOMRIGHT", -2, STATUS)
+        p:Hide()
+        self.pages[key] = p
+    end
+    self:BuildBoard(self.pages.board)
+    self:BuildStats(self.pages.stats)
+    self:BuildSettings(self.pages.settings)
+    self:BuildStatus(f)
 
-function UI:Refresh()
-    if not (self.frame and self.frame:IsShown()) then return end
-    local day = BB.Today(viewOffset)
-    self.chatToggle:SetChecked(BB.db.settings.guildChat)
-    local rate = BB.db.settings.guildRate or 30
-    self.chatToggle.label:SetText(rate > 0 and string.format("Announce kills in guild chat (max 1 per %ds)", rate)
-        or "Announce kills in guild chat (once per fight)")
-    self.groupToggle:SetChecked(BB.db.settings.groupChat)
-    self.kbOnlyToggle:SetChecked(BB.db.settings.kbOnly)
-    self.voiceToggle:SetChecked(BB.db.settings.achVoice ~= false)
-    self.targetToggle:SetChecked(BB.db.settings.targetWarn ~= false)
-    self.honorToggle:SetChecked(BB.db.settings.honorOnly == true)
-    self:RefreshStats()
-    self.dayText:SetText((viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or day) .. "  |cff808080(" .. day .. " server time)|r")
-
-    local honorTab = self.tab == "honor"
-    self.tabAll:SetText(honorTab and self.tabAll.label or ("|cffffd100" .. self.tabAll.label .. "|r"))
-    self.tabHonor:SetText(honorTab and ("|cffffd100" .. self.tabHonor.label .. "|r") or self.tabHonor.label)
-    if honorTab then
-        self.h2:SetText("Honor"); self.h3:SetText("H.KBs"); self.h4:SetText("HKs")
-    else
-        self.h2:SetText("KBs"); self.h3:SetText("HKs"); self.h4:SetText("Asst")
+    -- Tabs hang under the window
+    self.tabs = {}
+    for i, def in ipairs({ { "board", "Board" }, { "stats", "Stats" }, { "settings", "Settings" } }) do
+        local t = CreateFrame("Button", nil, f, "BackdropTemplate")
+        Skin(t, { 0.102, 0.078, 0.067, 1 }, C.border, 2)
+        t:SetSize(88, 30)
+        t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 14 + (i - 1) * 92, 2)
+        t:SetFrameLevel(math.max(1, f:GetFrameLevel() - 1))
+        t.text = Text(t, NARROW, 14, C.text, "CENTER")
+        t.text:SetPoint("CENTER", 0, -1)
+        t.text:SetText(def[2])
+        t:SetScript("OnClick", function() UI:ShowPage(def[1]) end)
+        t.key = def[1]
+        self.tabs[i] = t
     end
 
-    local list = honorTab and BB:RankedHonor(day) or BB:Ranked(day)
-    local me = BB.Me()
-    for i = 1, ROWS do
-        local r, e = self.rows[i], list[i]
-        if e then
-            local medal = i == 1 and "|cffffd100" or i == 2 and "|cffc0c0c0" or i == 3 and "|cffcd7f32" or "|cffffffff"
-            local name = BB.Colorize(e.name, BB:ClassOf(e.name))
-            if e.name == me then name = name .. " |cff808080(you)|r" end
-            r.name:SetText(medal .. i .. ".|r  " .. name)
-            if honorTab then
-                r.kb:SetText(e.hn); r.hk:SetText(e.hkb); r.as:SetText(e.hk)
-            else
-                r.kb:SetText(e.kb); r.hk:SetText(e.hk); r.as:SetText(e.as)
-            end
+    self.tab = BB.db.settings.honorOnly and "honor" or "all"
+    self.page = "board"
+    f:SetScript("OnShow", function() UI:ShowPage(UI.page) end)
+    local acc = 0
+    f:SetScript("OnUpdate", function(_, e)   -- keep "x min ago" texts fresh
+        acc = acc + e
+        if acc >= 15 then acc = 0; UI:RefreshStatus() end
+    end)
+end
+
+function UI:ShowPage(key)
+    self.page = key
+    for k, p in pairs(self.pages) do p:SetShown(k == key) end
+    for _, t in ipairs(self.tabs) do
+        if t.key == key then
+            t:SetBackdropColor(0.165, 0.114, 0.094, 1); t:SetBackdropBorderColor(0.478, 0.369, 0.243, 1)
+            t.text:SetTextColor(unpack(C.gold))
         else
-            r.name:SetText(""); r.kb:SetText(""); r.hk:SetText(""); r.as:SetText("")
+            t:SetBackdropColor(0.102, 0.078, 0.067, 1); t:SetBackdropBorderColor(unpack(C.border))
+            t.text:SetTextColor(0.71, 0.66, 0.56)
+        end
+    end
+    self:Refresh()
+end
+
+function UI:BuildStatus(f)
+    local s = CreateFrame("Frame", nil, f)
+    s:SetPoint("BOTTOMLEFT", 2, 2)
+    s:SetPoint("BOTTOMRIGHT", -2, 2)
+    s:SetHeight(STATUS - 2)
+    local line = s:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(unpack(C.line))
+    line:SetPoint("TOPLEFT"); line:SetPoint("TOPRIGHT"); line:SetHeight(1)
+
+    local function Dot(r, g, b)
+        local d = s:CreateTexture(nil, "ARTWORK")
+        d:SetSize(7, 7)
+        d:SetColorTexture(r, g, b, 1)
+        return d
+    end
+    self.honorDot = Dot(1, 0.82, 0)
+    self.honorDot:SetPoint("LEFT", 12, 0)
+    self.honorLabel = Text(s, NARROW, 12, C.muted)
+    self.honorLabel:SetPoint("LEFT", self.honorDot, "RIGHT", 5, 0)
+    self.honorLabel:SetText("Honor mode")
+    self.syncDot = Dot(0.37, 0.75, 0.37)
+    self.syncLabel = Text(s, NARROW, 12, C.muted)
+    self.syncLabel:SetPoint("LEFT", self.syncDot, "RIGHT", 5, 0)
+    self.peersLabel = Text(s, NARROW, 12, C.muted, "RIGHT")
+    self.peersLabel:SetPoint("RIGHT", -12, 0)
+end
+
+function UI:RefreshStatus()
+    if not (self.frame and self.frame:IsShown()) then return end
+    local honor = BB.db.settings.honorOnly == true
+    self.honorDot:SetShown(honor); self.honorLabel:SetShown(honor)
+    self.syncDot:ClearAllPoints()
+    if honor then self.syncDot:SetPoint("LEFT", self.honorLabel, "RIGHT", 14, 0)
+    else self.syncDot:SetPoint("LEFT", 12, 0) end
+    local last = BB.Comm and BB.Comm.lastRecv
+    if last then
+        self.syncDot:SetColorTexture(0.37, 0.75, 0.37, 1)
+        self.syncLabel:SetText("Synced " .. Ago(last))
+    else
+        self.syncDot:SetColorTexture(0.5, 0.5, 0.5, 1)
+        self.syncLabel:SetText("No guild sync yet")
+    end
+    local n, me = 0, BB.Me()
+    for name, t in pairs((BB.Comm and BB.Comm.peers) or {}) do
+        if name ~= me and GetTime() - t < 1800 then n = n + 1 end
+    end
+    self.peersLabel:SetText(n == 1 and "1 guildmate on Bloodboard" or (n .. " guildmates on Bloodboard"))
+end
+
+-------------------------------------------------------------------------------
+-- Board tab
+-------------------------------------------------------------------------------
+
+local CARD = {
+    { w = 130, h = 100, label = "TOP KILLER", border = C.goldB,  bg = { 0.17, 0.10, 0.07, 1 }, labelColor = C.gold, big = 30 },
+    { w = 115, h = 82,  label = "2ND",        border = C.silver, bg = C.panel,               labelColor = { 0.75, 0.75, 0.78 }, big = 22 },
+    { w = 115, h = 72,  label = "3RD",        border = C.bronze, bg = C.panel,               labelColor = { 0.82, 0.54, 0.32 }, big = 18 },
+}
+
+function UI:BuildBoard(p)
+    -- Day navigation
+    local prev = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", 24, "Previous day", function()
+        viewOffset = math.max(viewOffset - 1, -((BB.db.settings.keepDays or 30) - 1)); UI:Refresh()
+    end)
+    prev.icon:ClearAllPoints(); prev.icon:SetPoint("TOPLEFT", -2, 2); prev.icon:SetPoint("BOTTOMRIGHT", 2, -2)
+    prev:SetPoint("TOPLEFT", 12, -10)
+    local nxt = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", 24, "Next day", function()
+        viewOffset = math.min(viewOffset + 1, 0); UI:Refresh()
+    end)
+    nxt.icon:ClearAllPoints(); nxt.icon:SetPoint("TOPLEFT", -2, 2); nxt.icon:SetPoint("BOTTOMRIGHT", 2, -2)
+    nxt:SetPoint("TOPRIGHT", -12, -10)
+    self.nextDay = nxt
+    self.dayTitle = Text(p, FRIZ, 15, { 0.94, 0.89, 0.78 }, "CENTER")
+    self.dayTitle:SetPoint("TOP", 0, -9)
+    self.daySub = Text(p, NARROW, 12, C.muted, "CENTER")
+    self.daySub:SetPoint("TOP", 0, -27)
+
+    -- All kills / Honor
+    self.boardToggle = Segmented(p, { "All kills", "Honor" }, function(i)
+        UI.tab = i == 2 and "honor" or "all"; UI:Refresh()
+    end)
+    self.boardToggle:SetPoint("TOPLEFT", 12, -46)
+    self.boardToggle:SetPoint("TOPRIGHT", -12, -46)
+
+    -- Podium: 2nd, 1st, 3rd from left to right, bottoms lined up
+    local podiumBottom = -182
+    self.cards = {}
+    local order, x = { 2, 1, 3 }, 12
+    for _, rank in ipairs(order) do
+        local d = CARD[rank]
+        local c = Box(p, d.bg, d.border)
+        c:SetSize(d.w, d.h)
+        c:SetPoint("TOPLEFT", x, podiumBottom + d.h)
+        x = x + d.w + 8
+        c.label = Text(c, NARROW, 11, d.labelColor, "CENTER")
+        c.label:SetPoint("TOP", 0, -7)
+        c.label:SetText(d.label)
+        c.name = Text(c, NARROW, rank == 1 and 15 or 14, C.text, "CENTER")
+        c.name:SetPoint("TOP", 0, -21)
+        c.name:SetWidth(d.w - 10)
+        c.value = Text(c, FRIZ, d.big, rank == 1 and { 1, 0.91, 0.66 } or { 0.94, 0.89, 0.78 }, "CENTER")
+        c.value:SetPoint("TOP", c.name, "BOTTOM", 0, -3)
+        c.sub = Text(c, NARROW, 11, C.muted, "CENTER")
+        c.sub:SetPoint("BOTTOM", 0, 6)
+        self.cards[rank] = c
+    end
+
+    -- Column headers
+    local y = -192
+    local function ColHeader(text, right)
+        local fs = Text(p, NARROW, 11, C.muted, "RIGHT")
+        fs:SetPoint("TOPRIGHT", right, y)
+        fs:SetWidth(40)
+        fs:SetText(text)
+        return fs
+    end
+    local hRank = Text(p, NARROW, 11, C.muted); hRank:SetPoint("TOPLEFT", 14, y); hRank:SetText("#")
+    local hName = Text(p, NARROW, 11, C.muted); hName:SetPoint("TOPLEFT", 40, y); hName:SetText("Killer")
+    self.colHeads = { ColHeader("KBs", -94), ColHeader("HKs", -54), ColHeader("Asst", -14) }
+
+    -- Places 4 and down
+    self.rows = {}
+    for i = 1, LIST_ROWS do
+        local r = CreateFrame("Frame", nil, p)
+        r:SetHeight(22)
+        r:SetPoint("TOPLEFT", 4, y - 14 - (i - 1) * 22)
+        r:SetPoint("TOPRIGHT", -4, y - 14 - (i - 1) * 22)
+        if i % 2 == 0 then
+            local bg = r:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.025)
+        end
+        r.rank = Text(r, NARROW, 13, C.muted); r.rank:SetPoint("LEFT", 10, 0)
+        r.name = Text(r, NARROW, 13); r.name:SetPoint("LEFT", 36, 0)
+        r.bar = r:CreateTexture(nil, "ARTWORK")
+        r.bar:SetColorTexture(C.blood[1], C.blood[2], C.blood[3], 0.75)
+        r.bar:SetHeight(4)
+        r.bar:SetPoint("LEFT", r.name, "RIGHT", 6, 0)
+        r.c1 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c1:SetPoint("RIGHT", -90, 0); r.c1:SetWidth(40)
+        r.c2 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c2:SetPoint("RIGHT", -50, 0); r.c2:SetWidth(40)
+        r.c3 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c3:SetPoint("RIGHT", -10, 0); r.c3:SetWidth(40)
+        self.rows[i] = r
+    end
+    self.empty = Text(p, NARROW, 13, C.muted, "CENTER")
+    self.empty:SetPoint("TOP", 0, -236)
+
+    -- You, pinned
+    local you = Box(p, { C.blood[1], C.blood[2], C.blood[3], 0.14 }, C.blood)
+    you:SetHeight(26)
+    you:SetPoint("TOPLEFT", 10, y - 14 - LIST_ROWS * 22 - 6)
+    you:SetPoint("TOPRIGHT", -10, y - 14 - LIST_ROWS * 22 - 6)
+    you.rank = Text(you, NARROW, 13, C.gold); you.rank:SetPoint("LEFT", 6, 0)
+    you.name = Text(you, NARROW, 13); you.name:SetPoint("LEFT", 30, 0); you.name:SetWidth(200)
+    you.c1 = Text(you, NARROW, 13, C.text, "RIGHT"); you.c1:SetPoint("RIGHT", -84, 0); you.c1:SetWidth(40)
+    you.c2 = Text(you, NARROW, 13, C.text, "RIGHT"); you.c2:SetPoint("RIGHT", -44, 0); you.c2:SetWidth(40)
+    you.c3 = Text(you, NARROW, 13, C.text, "RIGHT"); you.c3:SetPoint("RIGHT", -4, 0); you.c3:SetWidth(40)
+    self.you = you
+
+    -- Recent kills
+    local fy = y - 14 - LIST_ROWS * 22 - 44
+    Rule(p, fy)
+    local fh = Text(p, FRIZ, 13, C.gold); fh:SetPoint("TOPLEFT", 12, fy - 8); fh:SetText("Recent kills")
+    local fs = Text(p, NARROW, 11, C.muted, "RIGHT"); fs:SetPoint("TOPRIGHT", -12, fy - 10); fs:SetText("guild-wide")
+    self.feed = {}
+    for i = 1, FEED_ROWS do
+        local ly = fy - 28 - (i - 1) * 16
+        local left = Text(p, NARROW, 12); left:SetPoint("TOPLEFT", 12, ly); left:SetWidth(270)
+        local zone = Text(p, NARROW, 12, C.muted, "RIGHT"); zone:SetPoint("TOPRIGHT", -12, ly); zone:SetWidth(100)
+        self.feed[i] = { left = left, zone = zone }
+    end
+end
+
+-- How many times this killer has killed this victim today, counting this entry and older ones
+local function RepeatCount(feed, i)
+    local e = feed[i]
+    local day, n = BB.DayOf(e.t), 0
+    for j = i, #feed do
+        local o = feed[j]
+        if BB.DayOf(o.t) ~= day then break end
+        if o.killer == e.killer and o.victim == e.victim then n = n + 1 end
+    end
+    return n
+end
+
+function UI:RefreshBoard()
+    local day = BB.Today(viewOffset)
+    local honorTab = self.tab == "honor"
+    self.dayTitle:SetText(viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or NiceDay(day))
+    self.daySub:SetText(NiceDay(day) .. " \194\183 server time")
+    self.nextDay:SetAlpha(viewOffset == 0 and 0.4 or 1)
+    self.boardToggle:Select(honorTab and 2 or 1)
+
+    local list = honorTab and BB:RankedHonor(day) or BB:Ranked(day)
+    local function Cols(e)
+        if honorTab then return e.hn, e.hkb, e.hk end
+        return e.kb, e.hk, e.as
+    end
+    self.colHeads[1]:SetText(honorTab and "Honor" or "KBs")
+    self.colHeads[2]:SetText(honorTab and "H.KBs" or "HKs")
+    self.colHeads[3]:SetText(honorTab and "HKs" or "Asst")
+
+    for rank = 1, 3 do
+        local c, e = self.cards[rank], list[rank]
+        if e then
+            local v1, v2, v3 = Cols(e)
+            c.name:SetText(ClassName(e.name))
+            c.value:SetText(v1)
+            c.sub:SetText(honorTab and string.format("honor \194\183 %d HKs", v3) or string.format("KBs \194\183 %d asst", v3))
+        else
+            c.name:SetText(MUTED_HEX .. "\226\128\148|r"); c.value:SetText(""); c.sub:SetText("")
+        end
+    end
+
+    local top = list[1] and (Cols(list[1])) or 0
+    for i = 1, LIST_ROWS do
+        local r, e = self.rows[i], list[i + 3]
+        if e then
+            local v1, v2, v3 = Cols(e)
+            r.rank:SetText(i + 3)
+            r.name:SetText(ClassName(e.name))
+            local nw = r.name.GetUnboundedStringWidth and r.name:GetUnboundedStringWidth() or r.name:GetStringWidth()
+            r.name:SetWidth(math.min(nw + 2, 170))
+            local w = top > 0 and math.floor(70 * v1 / top) or 0
+            r.bar:SetWidth(math.max(w, 1)); r.bar:SetShown(w > 0)
+            r.c1:SetText(v1); r.c2:SetText(v2); r.c3:SetText(v3)
+            r:Show()
+        else
+            r:Hide()
         end
     end
     self.empty:SetText(#list == 0 and (honorTab and "No kill honor recorded for this day yet."
         or "No kills recorded for this day yet.") or "")
 
-    -- Rank of me today
-    local kb, hk, as = BB:MyToday()
-    local myRank
-    for i, e in ipairs(BB:Ranked()) do if e.name == me then myRank = i break end end
-    self.mine:SetText(string.format("You today: %d KBs, %d HKs, %d asst, %d honor%s%s",
-        kb, hk, as, (BB.db.honor or {})[BB.Today()] or 0, myRank and ("  (#" .. myRank .. ")") or "",
-        BB.db.settings.honorOnly and "  |cffc9a24a[honor]|r" or ""))
+    -- Pinned row for me
+    local me, mine, myRank = BB.Me(), nil, nil
+    for i, e in ipairs(list) do if e.name == me then mine, myRank = e, i break end end
+    local you = self.you
+    if mine then
+        local v1, v2, v3 = Cols(mine)
+        you.rank:SetText(myRank); you.c1:SetText(v1); you.c2:SetText(v2); you.c3:SetText(v3)
+        you.name:SetText("You \194\183 " .. ClassName(me))
+    else
+        you.rank:SetText("\226\128\148"); you.c1:SetText(""); you.c2:SetText(""); you.c3:SetText("")
+        you.name:SetText("You \194\183 " .. ClassName(me) .. MUTED_HEX .. "  not on this board yet|r")
+    end
 
+    -- Feed
+    local feed = BB.db.feed
     for i = 1, FEED_ROWS do
-        local e = BB.db.feed[i]
+        local row, e = self.feed[i], feed[i]
         if e then
-            self.feed[i]:SetText(string.format("|cff808080%s|r  %s > %s  |cff808080%s|r",
-                Ago(e.t), BB.Colorize(e.killer, BB:ClassOf(e.killer)), BB.Colorize(e.victim, e.class), e.zone or ""))
+            local lvl = e.level and (e.level > 0 and (" " .. MUTED_HEX .. e.level .. "|r") or (" " .. MUTED_HEX .. "??|r")) or ""
+            local n = RepeatCount(feed, i)
+            local rep = n >= 2 and (" " .. BLOODTXT_HEX .. "\195\151" .. n .. "|r") or ""
+            row.left:SetText(string.format("%s%s|r  %s %skilled|r %s%s%s", MUTED_HEX, BB.ClockOf(e.t),
+                ClassName(e.killer), MUTED_HEX, BB.Colorize(e.victim, e.class), lvl, rep))
+            row.zone:SetText(e.zone or "")
         else
-            self.feed[i]:SetText(i == 1 and "|cff808080Nothing yet.|r" or "")
+            row.left:SetText(i == 1 and (MUTED_HEX .. "Nothing yet.|r") or "")
+            row.zone:SetText("")
         end
     end
 end
 
 -------------------------------------------------------------------------------
--- Stats panel (opens beside the board)
+-- Stats tab
 -------------------------------------------------------------------------------
 
-local TOP_N, RECENT_N = 5, 5
+local TILES = { "KILLING BLOWS", "HONOR KILLS", "ASSISTS", "DEATHS", "K / D", "KILL HONOR" }
+local MAX_CHIPS = 9
 
-function UI:BuildStats()
-    if self.stats then return end
-    self:Build()
-    local p = CreateFrame("Frame", "BloodboardStatsFrame", self.frame, "BasicFrameTemplateWithInset")
-    p:SetSize(300, 624)
-    p:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 4, 0)
-    p:Hide()
-    p.TitleText:SetText("My PvP stats")
-    self.stats = p
+function UI:BuildStats(p)
+    local t = Text(p, FRIZ, 15, { 0.94, 0.89, 0.78 })
+    t:SetPoint("TOPLEFT", 12, -12)
+    t:SetText("My PvP stats")
+    self.statsMode = 1
+    self.statsToggle = Segmented(p, { "Today", "Lifetime" }, function(i) UI.statsMode = i; UI:Refresh() end)
+    self.statsToggle:SetSize(140, 24)
+    self.statsToggle:SetPoint("TOPRIGHT", -12, -9)
 
-    local y = -32
-    local function Header(text)
-        local h = Line(p, "GameFontNormal", 16, y, 270); h:SetText(text); y = y - 18
-        return h
+    self.tiles = {}
+    local tw = (W - 4 - 24 - 16) / 3
+    for i, label in ipairs(TILES) do
+        local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+        local tile = Box(p, C.panel, C.line)
+        tile:SetSize(tw, 60)
+        tile:SetPoint("TOPLEFT", 12 + col * (tw + 8), -44 - row * 68)
+        tile.label = Text(tile, NARROW, 11, C.muted); tile.label:SetPoint("TOPLEFT", 9, -7); tile.label:SetText(label)
+        tile.value = Text(tile, FRIZ, 22, { 0.94, 0.89, 0.78 }); tile.value:SetPoint("TOPLEFT", 9, -20)
+        tile.sub = Text(tile, NARROW, 11, C.muted); tile.sub:SetPoint("BOTTOMLEFT", 9, 6)
+        self.tiles[i] = tile
     end
 
-    -- Today / lifetime table
-    local c1 = Line(p, "GameFontNormalSmall", 140, y, 60, "RIGHT"); c1:SetText("Today")
-    local c2 = Line(p, "GameFontNormalSmall", 205, y, 75, "RIGHT"); c2:SetText("Lifetime")
-    y = y - 16
-    self.statRows = {}
-    for _, key in ipairs({ "Killing blows", "Honorable kills", "Assists", "Honor", "Deaths", "K/D (KBs / deaths)",
-                           "Kill streak (now / best)", "Multi-kills" }) do
-        local label = Line(p, "GameFontHighlightSmall", 16, y, 130); label:SetText(key)
-        self.statRows[key] = { today = Line(p, "GameFontHighlightSmall", 140, y, 60, "RIGHT"),
-                               life = Line(p, "GameFontHighlightSmall", 205, y, 75, "RIGHT") }
-        y = y - 15
+    -- Earned today
+    local ey = -186
+    local eh = Text(p, FRIZ, 13, C.gold); eh:SetPoint("TOPLEFT", 12, ey); eh:SetText("Earned today")
+    self.streakText = Text(p, NARROW, 11, C.muted, "RIGHT"); self.streakText:SetPoint("TOPRIGHT", -12, ey - 2)
+    self.chipArea = { x = 12, y = ey - 20, w = W - 4 - 24 }
+    self.chips = {}
+    for i = 1, MAX_CHIPS do
+        local c = Box(p, { 0.141, 0.110, 0.090, 1 }, C.border)
+        c:SetHeight(20)
+        c.text = Text(c, NARROW, 12, C.text, "CENTER"); c.text:SetPoint("CENTER", 0, 0)
+        c:Hide()
+        self.chips[i] = c
     end
+    self.noChips = Text(p, NARROW, 12, C.muted)
+    self.noChips:SetPoint("TOPLEFT", 12, ey - 23)
+    self.noChips:SetText("Nothing yet today. Go make some noise.")
 
-    y = y - 10
-    Header("Players you killed most")
-    self.topVictims = {}
-    for i = 1, TOP_N do self.topVictims[i] = Line(p, "GameFontHighlightSmall", 16, y, 265); y = y - 15 end
+    -- Favorite victims / Killed me most
+    local cy = -260
+    local cw = (W - 4 - 24 - 8) / 2
+    local function ListCard(x, title)
+        local c = Box(p, { 0.090, 0.071, 0.059, 1 }, C.line)
+        c:SetSize(cw, 98)
+        c:SetPoint("TOPLEFT", x, cy)
+        local h = Text(c, FRIZ, 13, C.gold); h:SetPoint("TOPLEFT", 10, -8); h:SetText(title)
+        c.lines = {}
+        for i = 1, 4 do
+            local name = Text(c, NARROW, 12); name:SetPoint("TOPLEFT", 10, -28 - (i - 1) * 16); name:SetWidth(cw - 50)
+            local count = Text(c, NARROW, 12, C.gold, "RIGHT"); count:SetPoint("TOPRIGHT", -10, -28 - (i - 1) * 16)
+            c.lines[i] = { name = name, count = count }
+        end
+        return c
+    end
+    self.victimCard = ListCard(12, "Favorite victims")
+    self.killerCard = ListCard(12 + cw + 8, "Killed me most")
 
-    y = y - 10
-    Header("Players who killed you most")
-    self.topKillers = {}
-    for i = 1, TOP_N do self.topKillers[i] = Line(p, "GameFontHighlightSmall", 16, y, 265); y = y - 15 end
-
-    y = y - 10
-    Header("Recent deaths")
-    self.recentDeaths = {}
-    for i = 1, RECENT_N do self.recentDeaths[i] = Line(p, "GameFontHighlightSmall", 16, y, 265); y = y - 15 end
-
-    p:SetScript("OnShow", function() UI:RefreshStats() end)
+    -- Recent deaths
+    local dy = cy - 112
+    Rule(p, dy)
+    local dh = Text(p, FRIZ, 13, C.gold); dh:SetPoint("TOPLEFT", 12, dy - 8); dh:SetText("Recent deaths")
+    self.deathLines = {}
+    for i = 1, 5 do
+        local ly = dy - 28 - (i - 1) * 16
+        local left = Text(p, NARROW, 12); left:SetPoint("TOPLEFT", 12, ly); left:SetWidth(270)
+        local zone = Text(p, NARROW, 12, C.muted, "RIGHT"); zone:SetPoint("TOPRIGHT", -12, ly); zone:SetWidth(100)
+        self.deathLines[i] = { left = left, zone = zone }
+    end
 end
 
 local function Top(list, field, classField, filter)
@@ -324,54 +681,240 @@ local function Top(list, field, classField, filter)
     return out
 end
 
+local REPEAT_KEYS = { bully = true, spawncamper = true, landlord = true }
+
 function UI:RefreshStats()
-    if not (self.stats and self.stats:IsShown()) then return end
     local db, L = BB.db, BB.db.lifetime
+    local lifetime = self.statsMode == 2
+    self.statsToggle:Select(self.statsMode)
     local kb, hk, as = BB:MyToday()
     local honor = (db.honor or {})[BB.Today()] or 0
     local deaths = BB:DeathsToday()
-    local function kd(k, d) if d == 0 then return k > 0 and (k .. ".00") or "-" end return string.format("%.2f", k / d) end
-    local vals = {
-        ["Killing blows"]      = { kb, L.kb or 0 },
-        ["Honorable kills"]    = { hk, L.hk or 0 },
-        ["Assists"]            = { as, L.as or 0 },
-        ["Honor"]              = { honor, L.honor or 0 },
-        ["Deaths"]             = { deaths, L.deaths or 0 },
-        ["K/D (KBs / deaths)"] = { kd(kb, deaths), kd(L.kb or 0, L.deaths or 0) },
-        ["Kill streak (now / best)"] = { db.streak or 0, db.bestStreak or 0 },
-        ["Multi-kills"]        = { "", (function()
-            local c, n = db.achCounts or {}, 0
-            for _, k in ipairs({ "doublekill", "triplekill", "quadkill", "massacre" }) do n = n + (c[k] or 0) end
-            return n
-        end)() },
-    }
-    for key, row in pairs(self.statRows) do
-        row.today:SetText(tostring(vals[key][1])); row.life:SetText(tostring(vals[key][2]))
+    local function kd(k, d)
+        if d == 0 then return k > 0 and tostring(k) or "\226\128\148" end
+        return string.format("%.1f", k / d)
     end
+    local today = { kb, hk, as, deaths, kd(kb, deaths), honor }
+    local life = { L.kb or 0, L.hk or 0, L.as or 0, L.deaths or 0, kd(L.kb or 0, L.deaths or 0), L.honor or 0 }
+    for i, tile in ipairs(self.tiles) do
+        local big, small = today[i], life[i]
+        if lifetime then big, small = life[i], today[i] end
+        tile.value:SetText(BreakUpLargeNumbers and type(big) == "number" and BreakUpLargeNumbers(big) or tostring(big))
+        tile.value:SetTextColor(unpack(i == 5 and C.gold or { 0.94, 0.89, 0.78 }))
+        tile.sub:SetText(tostring(small) .. (lifetime and " today" or " lifetime"))
+    end
+    self.streakText:SetText(string.format("streak %d \194\183 best %d", db.streak or 0, db.bestStreak or 0))
 
-    local victims = Top(db.log, "victim", "class", function(e) return not e.assist end)
-    for i = 1, TOP_N do
-        local e = victims[i]
-        self.topVictims[i]:SetText(e and string.format("%d. %s  |cffffd100x%d|r", i, BB.Colorize(e.name, e.class), e.count)
-            or (i == 1 and "|cff808080No killing blows yet.|r" or ""))
+    -- Chips for today's callouts, wrapped into rows
+    local earned = (db.achToday and db.achToday.day == BB.Today()) and db.achToday.list or {}
+    local area, x, y = self.chipArea, 0, 0
+    local shown = 0
+    for i, c in ipairs(self.chips) do
+        local a = earned[i]
+        if a and y > -50 then
+            local label = a.text:gsub("!$", "")
+            if REPEAT_KEYS[a.key] and a.detail then
+                local who = a.detail:match("on (.-) today")
+                if who then label = label .. " \194\183 " .. who end
+            elseif a.n > 1 then
+                label = label .. " \195\151" .. a.n
+            end
+            c.text:SetText(label)
+            local cw = c.text:GetStringWidth() + 18
+            if x > 0 and x + cw > area.w then x, y = 0, y - 26 end
+            if y > -50 then
+                c:SetWidth(cw)
+                c:ClearAllPoints()
+                c:SetPoint("TOPLEFT", self.pages.stats, "TOPLEFT", area.x + x, area.y + y)
+                if a.key == "firstblood" then
+                    c:SetBackdropBorderColor(unpack(C.goldB)); c.text:SetTextColor(unpack(C.gold))
+                elseif REPEAT_KEYS[a.key] then
+                    c:SetBackdropBorderColor(unpack(C.blood)); c.text:SetTextColor(1, 0.60, 0.54)
+                else
+                    c:SetBackdropBorderColor(unpack(C.border)); c.text:SetTextColor(unpack(C.text))
+                end
+                c:Show()
+                x = x + cw + 6
+                shown = shown + 1
+            else
+                c:Hide()
+            end
+        else
+            c:Hide()
+        end
     end
-    local killers = Top(db.deaths, "killer", "class")
-    for i = 1, TOP_N do
-        local e = killers[i]
-        self.topKillers[i]:SetText(e and string.format("%d. %s  |cffff4040x%d|r", i, BB.Colorize(e.name, e.class), e.count)
-            or (i == 1 and "|cff808080No PvP deaths recorded.|r" or ""))
+    self.noChips:SetShown(shown == 0)
+
+    local function FillCard(card, list, hex, empty)
+        for i, line in ipairs(card.lines) do
+            local e = list[i]
+            if e then
+                line.name:SetText(BB.Colorize(e.name, e.class))
+                line.count:SetText(hex .. "\195\151" .. e.count .. "|r")
+            else
+                line.name:SetText(i == 1 and (MUTED_HEX .. empty .. "|r") or "")
+                line.count:SetText("")
+            end
+        end
     end
-    for i = 1, RECENT_N do
+    FillCard(self.victimCard, Top(db.log, "victim", "class", function(e) return not e.assist end), GOLD_HEX, "No killing blows yet.")
+    FillCard(self.killerCard, Top(db.deaths, "killer", "class"), "|cffff6a5a", "No PvP deaths yet.")
+
+    for i, line in ipairs(self.deathLines) do
         local d = (db.deaths or {})[i]
-        self.recentDeaths[i]:SetText(d and string.format("|cff808080%s|r  %s  |cff808080%s|r",
-            Ago(d.t), BB.Colorize(d.killer, d.class), d.zone or "") or (i == 1 and "|cff808080None yet.|r" or ""))
+        if d then
+            line.left:SetText(string.format("%s%s|r  %s", MUTED_HEX, BB.ClockOf(d.t), BB.Colorize(d.killer, d.class)))
+            line.zone:SetText(d.zone or "")
+        else
+            line.left:SetText(i == 1 and (MUTED_HEX .. "None yet.|r") or "")
+            line.zone:SetText("")
+        end
     end
 end
 
+-------------------------------------------------------------------------------
+-- Settings tab
+-------------------------------------------------------------------------------
+
+local RATES = { 0, 15, 30, 60, 120 }
+local KEEP = { 7, 14, 30, 60, 90 }
+
+local function NextIn(list, cur)
+    for i, v in ipairs(list) do if v == cur then return list[i % #list + 1] end end
+    return list[1]
+end
+
+local function Flag(key, default)
+    return function()
+        local v = BB.db.settings[key]
+        if v == nil then return default end
+        return v ~= false
+    end
+end
+local function SetFlag(key, label)
+    return function(on)
+        BB.db.settings[key] = on and true or false
+        BB:Print("%s: %s", label, on and "|cff00ff00on|r" or "|cffff0000off|r")
+    end
+end
+
+local GROUPS = {
+    { title = "Announcements", options = {
+        { label = "Guild chat", get = Flag("guildChat", true), set = function(on) BB:SetGuildChat(on) end,
+          buttons = {
+            { label = function()
+                local r = BB.db.settings.guildRate or 30
+                return r > 0 and ("Every " .. r .. "s") or "Every fight"
+              end, tip = "At most one guild announcement this often. Click to change.",
+              click = function() BB:SetGuildRate(NextIn(RATES, BB.db.settings.guildRate or 30)) end },
+            { label = "Test", tip = "Send a test line to guild chat", click = function() SlashCmdList.BLOODBOARD("testchat") end },
+          } },
+        { label = "Party / raid chat", get = Flag("groupChat", true), set = function(on) BB:SetGroupChat(on) end },
+        { label = "Only my killing blows", get = Flag("kbOnly", true), set = function(on) BB:SetKBOnly(on) end },
+        { label = "Honor mode", sub = "only kills that give honor", get = Flag("honorOnly", false),
+          set = function(on) BB:SetHonorOnly(on) end },
+        { label = "Self-roasts on Bully / Camper / Landlord", get = Flag("roast", true), set = function(on) BB:SetRoast(on) end,
+          buttons = { { label = "Lines", tip = "Show the roast commands in chat (list, add, remove, test)",
+                        click = function() BB:RoastCommand("help", "help") end } } },
+    } },
+    { title = "Alerts", options = {
+        { label = "Voice-over for streaks and multi-kills", get = Flag("achVoice", true), set = SetFlag("achVoice", "Achievement voice-over"),
+          buttons = { { label = "Test", tip = "Play a sample callout", click = function() BB.Ach:Test() end } } },
+        { label = "Callouts on screen", get = Flag("achScreen", true), set = SetFlag("achScreen", "On-screen callouts") },
+        { label = "Eye when enemies target me", get = Flag("targetWarn", true), set = function(on) BB.Targeted:SetEnabled(on) end,
+          buttons = { { label = function() return BB.db.settings.eyeUnlocked and "Lock" or "Move" end,
+                        tip = "Move the eye, then lock it in place",
+                        click = function() BB.Targeted:Command(BB.db.settings.eyeUnlocked and "lock" or "move") end } } },
+        { label = "Soft ping with the eye", get = Flag("targetSound", true), set = SetFlag("targetSound", "Targeted warning sound") },
+    } },
+    { title = "Board & data", options = {
+        { label = "Share my kills with the guild", get = Flag("shareKills", true), set = SetFlag("shareKills", "Sharing kills with guild") },
+        { label = "Show yesterday's winners on login", get = Flag("dailyRecap", true), set = SetFlag("dailyRecap", "Daily recap on login") },
+        { label = "Keep history", noCheck = true,
+          buttons = { { label = function() return (BB.db.settings.keepDays or 30) .. " days" end,
+                        tip = "How many days of boards to keep. Click to change.",
+                        click = function()
+                            BB.db.settings.keepDays = NextIn(KEEP, BB.db.settings.keepDays or 30)
+                            viewOffset = math.max(viewOffset, -(BB.db.settings.keepDays - 1))
+                            BB:Print("Keeping %d days of boards.", BB.db.settings.keepDays)
+                        end } } },
+    } },
+}
+
+function UI:BuildSettings(p)
+    self.optionRows = {}
+    local y = -10
+    for _, g in ipairs(GROUPS) do
+        local h = 32 + #g.options * 24 + 6
+        local card = Box(p, { 0.090, 0.071, 0.059, 1 }, C.line)
+        card:SetPoint("TOPLEFT", 12, y)
+        card:SetPoint("TOPRIGHT", -12, y)
+        card:SetHeight(h)
+        local title = Text(card, FRIZ, 13, C.gold); title:SetPoint("TOPLEFT", 10, -9); title:SetText(g.title)
+        for i, o in ipairs(g.options) do
+            local row = CreateFrame("Button", nil, card)
+            row:SetHeight(24)
+            row:SetPoint("TOPLEFT", 6, -28 - (i - 1) * 24)
+            row:SetPoint("TOPRIGHT", -6, -28 - (i - 1) * 24)
+            local label = Text(row, NARROW, 13)
+            if not o.noCheck then
+                row.check = Check(row)
+                row.check:SetPoint("LEFT", 4, 0)
+                label:SetPoint("LEFT", row.check, "RIGHT", 8, 0)
+                local function Toggle() o.set(not o.get()); UI:Refresh() end
+                row.check:SetScript("OnClick", Toggle)
+                row:SetScript("OnClick", Toggle)
+            else
+                label:SetPoint("LEFT", 28, 0)
+            end
+            label:SetText(o.label .. (o.sub and ("  " .. MUTED_HEX .. "\194\183 " .. o.sub .. "|r") or ""))
+            row.buttons = {}
+            local anchor
+            for j = #(o.buttons or {}), 1, -1 do
+                local bd = o.buttons[j]
+                local b = SmallButton(row, type(bd.label) == "function" and bd.label() or bd.label, function()
+                    bd.click(); UI:Refresh()
+                end)
+                if anchor then b:SetPoint("RIGHT", anchor, "LEFT", -6, 0) else b:SetPoint("RIGHT", -4, 0) end
+                if bd.tip then Tip(b, bd.tip) end
+                b.def = bd
+                anchor = b
+                row.buttons[#row.buttons + 1] = b
+            end
+            row.option = o
+            self.optionRows[#self.optionRows + 1] = row
+        end
+        y = y - h - 10
+    end
+end
+
+function UI:RefreshSettings()
+    for _, row in ipairs(self.optionRows) do
+        if row.check then row.check:SetOn(row.option.get()) end
+        for _, b in ipairs(row.buttons) do
+            if type(b.def.label) == "function" then b:SetLabel(b.def.label()) end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Refresh / open
+-------------------------------------------------------------------------------
+
+function UI:Refresh()
+    if not (self.frame and self.frame:IsShown()) then return end
+    if self.page == "board" then self:RefreshBoard()
+    elseif self.page == "stats" then self:RefreshStats()
+    else self:RefreshSettings() end
+    self:RefreshStatus()
+end
+
+-- /bboard stats opens the window on the Stats tab (or closes it if already there)
 function UI:ToggleStats()
-    self:BuildStats()
-    if not self.frame:IsShown() then self.frame:Show() end
-    if self.stats:IsShown() then self.stats:Hide() else self.stats:Show() end
+    self:Build()
+    if self.frame:IsShown() and self.page == "stats" then self.frame:Hide() return end
+    self.page = "stats"
+    if self.frame:IsShown() then self:ShowPage("stats") else self.frame:Show() end
 end
 
 function Bloodboard_Toggle()

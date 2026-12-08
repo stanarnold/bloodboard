@@ -1,3 +1,13 @@
+## Bloodboard 1.19.0
+
+### New
+- **A redesigned window with three tabs: Board, Stats and Settings.** The checkboxes no longer crowd the board.
+- **Board tab.** The top three killers stand on a podium. Everyone else gets a bar showing their kills against the leader's, your own row stays pinned below the list, and recent kills show the victim's level and a ×N tag for repeat kills.
+- **Stats tab.** Big numbers for today or lifetime, the callouts you earned today (First Blood, streaks, Bully and the rest), the players you kill most and who kill you most, and your recent deaths.
+- **Settings tab.** Every option in one place, grouped into Announcements, Alerts, and Board & data. New buttons change the guild chat rate and how many days of history to keep. New switches turn off the on-screen callouts and the eye's ping.
+- **Title bar buttons** post the board to guild chat and sync with your guild. A status strip shows honor mode, when the board last synced and how many guildmates are running Bloodboard.
+- The window remembers where you dragged it.
+
 ## Bloodboard 1.18.1
 
 ### New

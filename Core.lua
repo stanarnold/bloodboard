@@ -89,6 +89,16 @@ function BB.Today(offsetDays)
     return date("!%Y-%m-%d", GetServerTime() + off + (offsetDays or 0) * 86400)
 end
 
+-- Server-time day and clock for a GetServerTime() timestamp
+function BB.DayOf(t)
+    local off = serverOffset or (BB.db and BB.db.serverOffset) or 0
+    return date("!%Y-%m-%d", (t or 0) + off)
+end
+function BB.ClockOf(t)
+    local off = serverOffset or (BB.db and BB.db.serverOffset) or 0
+    return date("!%H:%M", (t or 0) + off)
+end
+
 function BB.Norm(name)
     if not name or name == "" then return nil end
     return Ambiguate(name, "none")
@@ -445,8 +455,9 @@ function BB:RankedHonor(day)
     return list
 end
 
-function BB:AddFeed(killer, victim, class, zone)
-    table.insert(self.db.feed, 1, { t = GetServerTime(), killer = killer, victim = victim, class = class, zone = zone })
+function BB:AddFeed(killer, victim, class, zone, level)
+    table.insert(self.db.feed, 1, { t = GetServerTime(), killer = killer, victim = victim, class = class, zone = zone,
+        level = type(level) == "number" and level or nil })
     while #self.db.feed > BB.MAX_FEED do table.remove(self.db.feed) end
 end
 
@@ -645,7 +656,7 @@ function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
 
     table.insert(self.db.log, 1, { t = GetServerTime(), victim = victim, class = classFile, level = level, zone = zone })
     while #self.db.log > BB.MAX_LOG do table.remove(self.db.log) end
-    self:AddFeed(me, victim, classFile, zone)
+    self:AddFeed(me, victim, classFile, zone, level)
 
     self.db.victimDays = self.db.victimDays or {}
     local vd = self.db.victimDays[day] or {}
