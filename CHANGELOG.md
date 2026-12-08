@@ -1,14 +1,25 @@
-## Bloodboard 1.19.0
+## Bloodboard 2.0.0
 
 ### New
-- **A redesigned window with three tabs: Board, Stats and Settings.** The checkboxes no longer crowd the board.
-- **Board tab.** The top three killers stand on a podium. Everyone else gets a bar showing their kills against the leader's, your own row stays pinned below the list, and recent kills show the victim's level and a ×N tag for repeat kills.
-- **Stats tab.** Big numbers for today or lifetime, the callouts you earned today (First Blood, streaks, Bully and the rest), the players you kill most and who kill you most, and your recent deaths.
-- **Settings tab.** Every option in one place, grouped into Announcements, Alerts, and Board & data. New buttons change the guild chat rate and how many days of history to keep. New switches turn off the on-screen callouts and the eye's ping.
-- **Title bar buttons** post the board to guild chat and sync with your guild. A status strip shows honor mode, when the board last synced and how many guildmates are running Bloodboard.
-- The window remembers where you dragged it.
+- **Bounties.** Put a mark on an enemy player with `/bboard bounty <name>`, on your target, or from the new **Bounties** tab. Every guildmate sees it, the target gets a marker over their nameplate and an on-screen alert when they're nearby, and the first guildmate to land the killing blow collects it, with a **Bounty Hunter!** callout and a guild chat announcement.
+- **Nemesis.** The enemy who has killed you most (at least 3 times) becomes your nemesis. You get an alert and a skull over their nameplate when they're nearby, and **Nemesis Slain!** when you get them back.
+- **Enemy tooltips.** Hover over an enemy player to see your record against them: kills each way, and where and when you last met.
+- **Week and all-time boards.** Switch the board between **Day**, **Week** and **All time**. On Mondays the login recap names last week's champion and top honor earner.
+- **Guildmate tooltips.** Hover over anyone on the board to see their day, week and all-time numbers, best kill streak and Bloodboard version.
+- **Hot zone.** The board shows where the guild drew the most blood today.
+- **Kill flash.** A quick red pulse around the screen edges on every killing blow. Turn it off in Settings.
+- **Discord export.** `/bboard export`, or the note button in the title bar, gives you the board as Discord-ready text to copy and paste.
+- **Update nudge.** Bloodboard tells you once when a guildmate runs a newer version, and names guildmates still on a version from before 2.0.
+- **A redesigned window** with Board, Stats, Bounties and Settings tabs. The top three killers stand on a podium, everyone else gets a bar showing their kills against the leader's, and your own row stays pinned below the list. Recent kills show the victim's level and a ×N tag for repeat kills.
+- **Stats tab.** Big numbers for today or lifetime, the callouts you earned today, the players you kill most and who kill you most, and your recent deaths.
+- **Settings tab.** Every option in one place, grouped into Announcements, Alerts, and Board & data, with new buttons for the guild chat rate and how many days of history to keep.
+- **Title bar buttons** for Discord export, posting to guild and syncing, plus a status strip showing honor mode, the last sync and how many guildmates run Bloodboard.
 - **Minimap button.** Left-click opens the board, right-click opens Settings, and you can drag it around the minimap. Hide it in Settings or with `/bboard minimap`.
-- The addon list and AddOns menu now show the Bloodboard tally icon.
+- The window remembers where you dragged it, and the addon list shows the Bloodboard tally icon.
+
+### Notes
+- Everyone in the guild should update. Guildmates on older versions still sync the daily boards, but they won't see bounties, the all-time board or each other's versions.
+- Your all-time total starts from your lifetime stats on the first character you log in with that has kills this month. Alts start from their own recent boards.
 
 ## Bloodboard 1.18.1
 

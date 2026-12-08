@@ -15,7 +15,7 @@ BB.PREFIX   = "BLDBRD"
 BB.AUTHOR   = "Sadboize"
 BB.GUILD    = "Team Guys"
 BB.PROTO    = 2
-BB.MAX_FEED = 50
+BB.MAX_FEED = 200
 BB.MAX_LOG  = 500
 
 local issecret = issecretvalue or function() return false end
@@ -42,6 +42,8 @@ local DEFAULTS = {
     dailyRecap   = true,  -- show yesterday's winner on login
     minimap      = true,  -- show the minimap button
     minimapAngle = 220,   -- where the minimap button sits, degrees around the edge
+    killFlash    = true,  -- red pulse at the screen edges on a killing blow
+    huntAlerts   = true,  -- on-screen alert when a bounty target or my nemesis is nearby
 }
 
 -------------------------------------------------------------------------------
@@ -96,6 +98,27 @@ function BB.DayOf(t)
     local off = serverOffset or (BB.db and BB.db.serverOffset) or 0
     return date("!%Y-%m-%d", (t or 0) + off)
 end
+-- Day of the week on the server's clock: 0 = Sunday ... 6 = Saturday
+function BB.Weekday(offsetDays)
+    local off = serverOffset or (BB.db and BB.db.serverOffset) or 0
+    return tonumber(date("!%w", GetServerTime() + off + (offsetDays or 0) * 86400))
+end
+
+-- This add-on's version from the TOC ("dev" for an unpackaged copy)
+function BB.Version()
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local v = getMeta and getMeta(ADDON, "Version") or "?"
+    if v:find("^@") then v = "dev" end
+    return v
+end
+
+-- "2.1.3" -> 20103 (nil for dev builds and anything unparsable), for comparing versions
+function BB.VersionNumber(v)
+    local a, b, c = tostring(v or ""):match("^(%d+)%.(%d+)%.?(%d*)")
+    if not a then return nil end
+    return tonumber(a) * 10000 + tonumber(b) * 100 + (tonumber(c) or 0)
+end
+
 function BB.ClockOf(t)
     local off = serverOffset or (BB.db and BB.db.serverOffset) or 0
     return date("!%H:%M", (t or 0) + off)
@@ -261,6 +284,27 @@ function BB:InitDB()
     db.debugLog = db.debugLog or {}
     db.selfAliases = db.selfAliases or {}
     self.db = db
+    if not db.rivals then
+        -- First run with head-to-head records: build them from the kill and death logs
+        db.rivals = {}
+        for i = #db.log, 1, -1 do
+            local e = db.log[i]
+            if e.victim and not e.assist then
+                local r = db.rivals[e.victim] or { k = 0, d = 0 }
+                r.k = r.k + 1; r.class = e.class or r.class; r.seen = e.t; r.zone = e.zone or r.zone
+                db.rivals[e.victim] = r
+            end
+        end
+        for i = #(db.deaths or {}), 1, -1 do
+            local e = db.deaths[i]
+            if e.killer then
+                local r = db.rivals[e.killer] or { k = 0, d = 0 }
+                r.d = r.d + 1; r.class = e.class or r.class
+                if (e.t or 0) > (r.seen or 0) then r.seen = e.t; r.zone = e.zone or r.zone end
+                db.rivals[e.killer] = r
+            end
+        end
+    end
     self:Prune()
     -- Name migration runs at PLAYER_LOGIN, once the player's GUID is available
     self:DedupeDeaths()
@@ -268,8 +312,19 @@ end
 
 function BB:Prune()
     local cutoff = BB.Today(-(self.db.settings.keepDays or 30))
-    for day in pairs(self.db.days) do
-        if day < cutoff then self.db.days[day] = nil end
+    self.db.archive = self.db.archive or {}
+    for day, board in pairs(self.db.days) do
+        if day < cutoff then
+            -- Fold the day into the all-time totals before it's dropped
+            if type(board) == "table" then
+                for name, e in pairs(board) do
+                    local a = self.db.archive[name] or {}
+                    for _, k in ipairs({ "kb", "hk", "as", "hn", "hkb" }) do a[k] = (a[k] or 0) + (e[k] or 0) end
+                    self.db.archive[name] = a
+                end
+            end
+            self.db.days[day] = nil
+        end
     end
     for day in pairs(self.db.honor or {}) do
         if day < cutoff then self.db.honor[day] = nil end
@@ -408,6 +463,7 @@ function BB:AddMyHonor(honor, honorKB)
     e.hn = (e.hn or 0) + (honor or 0)
     e.hkb = (e.hkb or 0) + (honorKB or 0)
     board[BB.Me()] = e
+    self.db.lifetime.hkb = (self.db.lifetime.hkb or 0) + (honorKB or 0)
     return e.hn, e.hkb
 end
 
@@ -426,11 +482,13 @@ function BB:MergeHonor(day, name, hn, hkb)
     return changed
 end
 
--- Sorted leaderboard for a day: killing blows, then honorable kills, then assists.
-function BB:Ranked(day)
+-- Sorted leaderboard from a { name = {kb, hk, as, hn, hkb} } table:
+-- killing blows, then honorable kills, then assists.
+function BB:RankMap(map)
     local list = {}
-    for name, e in pairs(self.db.days[day or BB.Today()] or {}) do
-        list[#list + 1] = { name = name, kb = e.kb or 0, hk = e.hk or 0, as = e.as or 0, hn = e.hn or 0, hkb = e.hkb or 0 }
+    for name, e in pairs(map or {}) do
+        local row = { name = name, kb = e.kb or 0, hk = e.hk or 0, as = e.as or 0, hn = e.hn or 0, hkb = e.hkb or 0 }
+        if row.kb > 0 or row.hk > 0 or row.as > 0 or row.hn > 0 then list[#list + 1] = row end
     end
     table.sort(list, function(a, b)
         if a.kb ~= b.kb then return a.kb > b.kb end
@@ -441,11 +499,16 @@ function BB:Ranked(day)
     return list
 end
 
+-- Sorted leaderboard for a day
+function BB:Ranked(day)
+    return self:RankMap(self.db.days[day or BB.Today()])
+end
+
 -- The Honor board: ranked by kill honor earned, then honor killing blows, then HKs.
--- Players with no kill honor that day aren't listed.
-function BB:RankedHonor(day)
+-- Players with no kill honor aren't listed. map: as for RankMap (default: that day).
+function BB:RankedHonor(day, map)
     local list = {}
-    for _, e in ipairs(self:Ranked(day)) do
+    for _, e in ipairs(map and self:RankMap(map) or self:Ranked(day)) do
         if e.hn > 0 or e.hkb > 0 then list[#list + 1] = e end
     end
     table.sort(list, function(a, b)
@@ -609,12 +672,43 @@ end
 local HONOR_WAIT = 4
 local pendingCelebrate = {}   -- victim name -> { class, level, zone, t }
 
+-- Run an optional feature without letting its errors break kill counting
+function BB:SafeCall(what, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then self:Log("ERROR in %s: %s", what, tostring(err)) end
+    return ok, err
+end
+
+-- Head-to-head record with one enemy player: k = my killing blows on them,
+-- d = times they killed me, plus when and where I last met them
+function BB:NoteRival(name, classFile, field, zone)
+    if not name then return end
+    self.db.rivals = self.db.rivals or {}
+    local r = self.db.rivals[name] or { k = 0, d = 0 }
+    r[field] = (r[field] or 0) + 1
+    r.class = classFile or r.class
+    r.seen, r.zone = GetServerTime(), zone or r.zone
+    self.db.rivals[name] = r
+end
+
+-- The enemy who has killed me most (at least 3 times); ties go to the most recent
+function BB:Nemesis()
+    local best, bestName
+    for name, r in pairs(self.db.rivals or {}) do
+        if (r.d or 0) >= 3 and (not best or r.d > best.d or (r.d == best.d and (r.seen or 0) > (best.seen or 0))) then
+            best, bestName = r, name
+        end
+    end
+    return bestName, best
+end
+
 function BB:CountKillingBlow(victim, classFile, level, viaPet)
     return self:DoCountKillingBlow(victim, classFile, level, viaPet)
 end
 
 -- Chat announcement + achievement callouts for one killing blow
 function BB:CelebrateKB(victim, classFile, level, zone)
+    if self.Flash then self:SafeCall("kill flash", self.Flash.Play, self.Flash) end
     if self:AnnounceKill("kb", victim, classFile, level, zone) and BB.ChatLocked() then
         self:Print("|cff808080Kill announcement will post when you leave combat.|r")
     end
@@ -664,6 +758,8 @@ function BB:DoCountKillingBlow(victim, classFile, level, viaPet)
     local vd = self.db.victimDays[day] or {}
     self.db.victimDays[day] = vd
     vd[victim] = (vd[victim] or 0) + 1
+    self:NoteRival(victim, classFile, "k", zone)
+    if self.Hunt then self:SafeCall("bounty", self.Hunt.OnMyKill, self.Hunt, victim, classFile) end
     local again = vd[victim] > 1 and string.format(" |cff808080(x%d today)|r", vd[victim]) or ""
 
     self:Print("%s on %s%s in %s. Today: |cffffd100%d|r", viaPet and "Pet killing blow" or "Killing blow",
@@ -1131,6 +1227,7 @@ function BB:RecordDeath(k, zone)
     self.db.lifetime.deaths = (self.db.lifetime.deaths or 0) + 1
     wipe(attackers)
     self.db.revengeTarget = k.name
+    self:NoteRival(k.name, k.class, "d", zone)
     self:Log("DEATH: killed by %s (%s)%s", k.name, k.source, k.spell and (" with " .. k.spell) or "")
     self:Print("Killed by %s%s in %s. Deaths today: |cffffd100%d|r",
         BB.Colorize(k.name, k.class), k.spell and (" (" .. k.spell .. ")") or "", zone, self.db.deathDays[day])
@@ -1191,6 +1288,21 @@ function BB:ShowRecap()
     end
 
     if shown then self.db.recapShown = yesterday end
+
+    -- Mondays: last week's champions
+    if BB.Weekday() == 1 and self.Boards and self.db.weekRecapShown ~= BB.Today() then
+        local week = self.Boards:WeekMap(-1)
+        local wk, wh = self:RankMap(week)[1], self:RankedHonor(nil, week)[1]
+        if wk and wk.kb > 0 then
+            self.db.weekRecapShown = BB.Today()
+            self:Print("|cffffd100Last week's champion:|r %s with |cffffd100%d|r killing blows.",
+                BB.Colorize(wk.name, self:ClassOf(wk.name)), wk.kb)
+            if wh and wh.hn > 0 then
+                self:Print("Most kill honor last week: %s with |cffffd100%d|r honor.",
+                    BB.Colorize(wh.name, self:ClassOf(wh.name)), wh.hn)
+            end
+        end
+    end
 end
 
 -- Kill announcements. Two independent channels:
@@ -1548,21 +1660,26 @@ local function RoastPool(tier)
     return pool
 end
 
+-- A whole extra message (roast, bounty news) for each enabled chat channel;
+-- it waits for combat to end like kill posts do. guildOnly skips party/raid.
+function BB:AnnounceExtra(line, guildOnly)
+    local msg = BB.ChatTag() .. " " .. line
+    if #msg > 250 then msg = msg:sub(1, 250) end
+    for _, c in ipairs(CHANNEL_ORDER) do
+        if self.db.settings[c.setting] and c.target() and not (guildOnly and c ~= channels.guild) then
+            c.extras[#c.extras + 1] = msg
+            Flush(c)
+        end
+    end
+end
+
 -- key: "bully", "spawncamper" or "landlord"
 function BB:AnnounceRoast(key, victim, times)
     if self.db.settings.roast == false then return end
     if not ROASTS[key] or not victim then return end
     local pool = RoastPool(key)
     if #pool == 0 then return end
-    local line = FillRoast(pool[math.random(#pool)], BB.Me(), victim, times)
-    local msg = BB.ChatTag() .. " " .. line
-    if #msg > 250 then msg = msg:sub(1, 250) end
-    for _, c in ipairs(CHANNEL_ORDER) do
-        if self.db.settings[c.setting] and c.target() then
-            c.extras[#c.extras + 1] = msg
-            Flush(c)
-        end
-    end
+    self:AnnounceExtra(FillRoast(pool[math.random(#pool)], BB.Me(), victim, times))
 end
 
 -- /bboard roast [on|off|list|add|remove|restore|test] ...
@@ -1744,9 +1861,11 @@ local function OnEvent(_, event, ...)
         BB.RefreshServerOffset()
         BB:MigrateSelfName()
         BB:RepairSelfAliases()
+        BB:SafeCall("all-time seed", BB.Boards.SeedArchive, BB.Boards)
         if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
         C_Timer.After(8, function()
             BB.Comm:RequestBoard(BB.Today())
+            BB:SafeSync(BB.Comm.SendLifetime)
             if BB.db.settings.dailyRecap then BB:ShowRecap() end
         end)
     elseif event == "PARTY_KILL" then
@@ -1759,9 +1878,7 @@ local function OnEvent(_, event, ...)
         if isLogin or isReload then
             -- Short delay so the line lands after the chat window finishes loading
             C_Timer.After(2, function()
-                local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-                local version = getMeta and getMeta(ADDON, "Version") or "?"
-                if version:find("^@") then version = "dev" end   -- unpackaged copy from the repo
+                local version = BB.Version()
                 local kb, hk, as = BB:MyToday()
                 BB:Print("v%s loaded |cff808080- by %s for %s|r. Today: %d KBs, %d HKs, %d assists. Type |cffffd100/bboard|r to open the board.",
                     version, BB.AUTHOR, BB.GUILD, kb, hk, as)
@@ -1843,6 +1960,8 @@ local function Help()
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
     print("  /bboard roast ...    - repeat-kill roasts: on/off, list, add, remove, restore, test")
+    print("  /bboard bounty <name> - put a bounty on an enemy player (or your target); list, remove <name>")
+    print("  /bboard export       - copy the board as Discord-ready text")
     print("  /bboard minimap      - show or hide the minimap button (reset puts it back in place)")
     print("  /bboard party        - toggle posting your kills in party/raid chat")
     print("  /bboard kbonly       - toggle announcing only killing blows (vs. also HKs and assists)")
@@ -1869,6 +1988,10 @@ SlashCmdList.BLOODBOARD = function(input)
         BB:Print("Requested today's board from the guild.")
     elseif cmd == "minimap" then
         BB.Minimap:Command(arg)
+    elseif cmd == "bounty" or cmd == "bounties" then
+        BB.Hunt:Command(arg, rawArg)
+    elseif cmd == "export" or cmd == "discord" then
+        BB.Export:Show()
     elseif cmd == "share" then
         s.shareKills = not s.shareKills
         BB:Print("Sharing kills with guild: %s", s.shareKills and "|cff00ff00on|r" or "|cffff0000off|r")

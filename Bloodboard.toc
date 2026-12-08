@@ -11,7 +11,11 @@
 
 Core.lua
 Comm.lua
+Boards.lua
 Achievements.lua
 Targeted.lua
+Hunt.lua
+Flash.lua
+Export.lua
 UI.lua
 Minimap.lua

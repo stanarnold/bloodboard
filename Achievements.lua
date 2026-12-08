@@ -54,7 +54,10 @@ local SPECIAL = {
     firstblood = { key = "firstblood", text = "First Blood!",           cry = "aggro" },
     revenge    = { key = "revenge",    text = "Revenge!",               cry = "laugh" },
     lead       = { key = "takenlead",  text = "You've taken the lead!", cry = "congrats" },
+    nemesis    = { key = "nemesis",    text = "Nemesis Slain!",         cry = "aggro" },
+    bounty     = { key = "bountyhunter", text = "Bounty Hunter!",       cry = "cheer" },
 }
+Ach.SPECIAL = SPECIAL
 -- Killing the same player again and again on one day
 local REPEATS = {
     { n = 5,  key = "bully",       text = "Bully!",        cry = "taunt" },
@@ -64,7 +67,7 @@ local REPEATS = {
 
 Ach.ALL = { MULTI[2], MULTI[3], MULTI[4], MULTI[5] }
 for _, s in ipairs(STREAKS) do Ach.ALL[#Ach.ALL + 1] = s end
-for _, k in ipairs({ "firstblood", "revenge", "lead" }) do Ach.ALL[#Ach.ALL + 1] = SPECIAL[k] end
+for _, k in ipairs({ "firstblood", "revenge", "lead", "nemesis", "bounty" }) do Ach.ALL[#Ach.ALL + 1] = SPECIAL[k] end
 for _, r in ipairs(REPEATS) do Ach.ALL[#Ach.ALL + 1] = r end
 
 local multiCount, lastKBTime = 0, 0
@@ -198,6 +201,10 @@ function Ach:OnKillingBlow(victim, kbToday)
         db.revengeTarget = nil
         self:Trigger(SPECIAL.revenge)
     end
+
+    -- Killing the enemy who has killed me most
+    local nemesis = BB:Nemesis()
+    if nemesis and victim == nemesis then self:Trigger(SPECIAL.nemesis, victim) end
 
     -- Multi-kill chain
     if now - lastKBTime <= MULTI_WINDOW then multiCount = multiCount + 1 else multiCount = 1 end

@@ -6,12 +6,15 @@ A world PvP kill tracker for WoW: Forever. It records your kills outside battleg
 Copy the `Bloodboard` folder to `World of Warcraft\_forever_\Interface\AddOns\`. Your Forever install folder may have a different name. Every guildmate who wants to appear on the board needs the addon too.
 
 ## The window
-`/bboard` opens a window with three tabs along the bottom:
-- **Board:** the day's top killers. The top three stand on a podium, everyone else is listed below with a bar showing their kills against the leader's, and your own row stays pinned at the bottom of the list. Switch between **All kills** and **Honor**, and use the arrows to look at earlier days. **Recent kills** shows the latest guild kills with the victim's level, the zone and a ×N tag for repeat kills.
+`/bboard` opens a window with four tabs along the bottom:
+- **Board:** the top killers. Switch between **Day**, **Week** and **All time**, and between **Kills** and **Honor**. The arrows step back through earlier days or weeks. The top three stand on a podium, everyone else is listed below with a bar showing their kills against the leader's, and your own row stays pinned at the bottom of the list. Hover over anyone to see their day, week and all-time numbers, best kill streak and Bloodboard version. **Recent kills** shows the latest guild kills with the victim's level, the zone and a ×N tag for repeat kills, and the day's **hot zone**: where the guild drew the most blood.
 - **Stats:** your killing blows, HKs, assists, deaths, K/D and kill honor, today or lifetime, plus the callouts you earned today, the players you kill most, the players who kill you most and your recent deaths.
+- **Bounties:** place bounties, see who's wanted, who collected, and your nemesis.
 - **Settings:** every option, grouped into Announcements, Alerts, and Board & data.
 
-The horn button in the title bar posts the board you're viewing to guild chat, and the arrows button syncs with your guild. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
+The title bar has four buttons: **copy for Discord** (the note), **post to guild chat** (the horn), **sync** (the arrows) and **close**. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
+
+On Mondays the login recap also names last week's champion and the week's top honor earner.
 
 The **minimap button** opens the board with a left-click and the Settings tab with a right-click. Drag it to move it around the minimap. Hide it from the Settings tab or with `/bboard minimap`, and use `/bboard minimap reset` to bring it back to its starting spot.
 
@@ -64,6 +67,24 @@ Your edits are saved with your Bloodboard settings, so addon updates keep them. 
 - `/bboard voice screen` turns the big on-screen text on or off.
 - `/bboard voice sounds` lists the sound file names.
 
+## Bounties
+Put a mark on an enemy player who's been a problem. The bounty goes out to every guildmate running Bloodboard, and the first one to land the killing blow collects it.
+- `/bboard bounty` puts a bounty on your current target. `/bboard bounty <name>` does it by name, for example `/bboard bounty Ma Luchona`. The Bounties tab has a name box and an **On my target** button too.
+- `/bboard bounty list` shows open bounties. `/bboard bounty remove <name>` takes one down.
+- A bounty target nearby gets the Bloodboard icon over their nameplate and an alert on screen. Placing and collecting a bounty is announced in guild chat (when guild announcements are on), and collecting one plays the **Bounty Hunter!** callout.
+- Open bounties lapse after 7 days. Guildmates who log in later get the open list from whoever answers first.
+
+## Nemesis and enemy tooltips
+- Your **nemesis** is the enemy player who has killed you most, once they've done it at least 3 times. When they're nearby you get an alert and a skull over their nameplate, and killing them plays **Nemesis Slain!**
+- Hover over an enemy player to see your record against them: how many times you've killed each other, and where and when you last met. Bounty targets and your nemesis are labelled.
+- Turn the nearby alerts off in Settings (Bounty & nemesis alerts).
+
+## Kill flash
+A quick red pulse around the edges of the screen when you land a killing blow. Turn it off, or test it, in Settings.
+
+## Discord export
+`/bboard export`, or the note button in the title bar, opens a box with the board you're looking at as Discord-ready text: the top 10 with medals, The Ultimate Team Guy, the hot zone and open bounties. Press Ctrl+C, then paste it into Discord. Emoji are written as `:first_place:` and the like, which Discord turns into emoji when you send it.
+
 ## Targeted warning
 While an enemy player has you targeted, a small eye icon appears near the top-middle of your screen. It shows a count when several enemies are targeting you. Hover over it to see who they are. When a new enemy targets you, you hear a soft ping, at most once every few seconds.
 
@@ -78,6 +99,10 @@ When you die outside battlegrounds and arenas, Bloodboard records who killed you
 
 ## Guild sync
 Messages use the addon prefix `BLDBRD` on the GUILD channel. Each count is merged by keeping the higher number, so a repeated or out-of-order message never counts a kill twice. When you log in, the addon asks for today's board. A random guildmate who has the addon answers, so the board fills in even for kills made while you were offline.
+
+The all-time board adds up every day Bloodboard has kept, plus each guildmate's own totals, which they send after kills. Days older than your history setting are folded into the all-time totals before they're dropped.
+
+Since 2.0 every message carries the sender's Bloodboard version. When a guildmate runs a newer version you get a one-time note to update, and guildmates still on a version from before 2.0 are named once per session so you can nudge them.
 
 ## Known limits
 - Kills only count for people running the addon.

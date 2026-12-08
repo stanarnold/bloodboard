@@ -10,6 +10,16 @@
 -- H and BH are separate kinds so older versions, which don't know them, ignore
 -- them instead of misreading the B format.
 --
+-- Added in 2.0 (older versions ignore unknown kinds and extra trailing fields):
+--   K, T, Q and H carry the sender's add-on version as an extra last field
+--   L^proto^ALL^kb^hk^as^hn^hkb^best^version    my lifetime totals (all-time board)
+--   Q^proto^ALL                                  "please send me the all-time board"
+--   BL^proto^ALL^name:kb:hk:as:hn:hkb:best,...   a slice of the all-time board
+--   BN^proto^day^victim^by^t^class               a bounty was placed
+--   BC^proto^day^victim^killer^t                 a bounty was collected
+--   BR^proto^day^victim^t                        a bounty was taken down
+--   BQ^proto^day                                 "please send me the open bounties"
+--
 -- Every count is merged with "highest wins", so messages can arrive in any order,
 -- twice, or from several people without double counting.
 
@@ -73,23 +83,56 @@ end
 -- Outgoing
 -------------------------------------------------------------------------------
 
+local function V() return clean(BB.Version()) end
+
+-- Lifetime totals go out at most every 30 seconds, after kills settle
+local lifetimeTimer
+local function ScheduleLifetime()
+    if lifetimeTimer then return end
+    lifetimeTimer = C_Timer.NewTimer(30, function() lifetimeTimer = nil; Comm:SendLifetime() end)
+end
+
 function Comm:SendKill(day, kb, hk, as, victim, classFile, zone)
-    Send(table.concat({ "K", BB.PROTO, day, kb, hk, clean(victim), clean(classFile), clean(zone), as or 0 }, SEP))
+    Send(table.concat({ "K", BB.PROTO, day, kb, hk, clean(victim), clean(classFile), clean(zone), as or 0, V() }, SEP))
+    ScheduleLifetime()
 end
 
 function Comm:SendHonor(day, hn, hkb)
-    Send(table.concat({ "H", BB.PROTO, day, hn or 0, hkb or 0 }, SEP))
+    Send(table.concat({ "H", BB.PROTO, day, hn or 0, hkb or 0, V() }, SEP))
+    ScheduleLifetime()
 end
 
 function Comm:SendTotals(day, kb, hk, as)
-    Send(table.concat({ "T", BB.PROTO, day, kb, hk, as or 0 }, SEP))
+    Send(table.concat({ "T", BB.PROTO, day, kb, hk, as or 0, V() }, SEP))
+    ScheduleLifetime()
 end
 
 function Comm:RequestBoard(day, force)
     local now = GetTime()
     if not force and lastRequest[day] and now - lastRequest[day] < 60 then return end
     lastRequest[day] = now
-    Send(table.concat({ "Q", BB.PROTO, day }, SEP))
+    Send(table.concat({ "Q", BB.PROTO, day, V() }, SEP))
+end
+
+-- My lifetime totals for the all-time board
+function Comm:SendLifetime()
+    local e = BB.Boards:AllTimeMap()[BB.Me()] or {}
+    Send(table.concat({ "L", BB.PROTO, "ALL", e.kb or 0, e.hk or 0, e.as or 0, e.hn or 0, e.hkb or 0,
+        e.best or 0, V() }, SEP))
+end
+
+-- Bounties
+function Comm:SendBounty(victim, by, t, classFile)
+    Send(table.concat({ "BN", BB.PROTO, BB.Today(), clean(victim), clean(by), t or 0, clean(classFile) }, SEP))
+end
+function Comm:SendBountyClaim(victim, killer, t)
+    Send(table.concat({ "BC", BB.PROTO, BB.Today(), clean(victim), clean(killer), t or 0 }, SEP))
+end
+function Comm:SendBountyRemoved(victim, t)
+    Send(table.concat({ "BR", BB.PROTO, BB.Today(), clean(victim), t or 0 }, SEP))
+end
+function Comm:RequestBounties()
+    Send(table.concat({ "BQ", BB.PROTO, BB.Today() }, SEP))
 end
 
 local function SendSlices(kind, day, items)
@@ -107,6 +150,15 @@ local function SendSlices(kind, day, items)
 end
 
 function Comm:SendBoard(day)
+    if day == "ALL" then
+        local items = {}
+        for name, e in pairs(BB.Boards:AllTimeMap()) do
+            items[#items + 1] = string.format("%s:%d:%d:%d:%d:%d:%d", clean(name), e.kb or 0, e.hk or 0, e.as or 0,
+                e.hn or 0, e.hkb or 0, e.best or 0)
+        end
+        SendSlices("BL", day, items)
+        return
+    end
     local board = BB.db.days[day]
     if not board then return end
     local all, honor = {}, {}
@@ -153,8 +205,27 @@ function Comm:OnMessage(prefix, msg, channel, sender)
     local kind, proto, day = f[1], tonumber(f[2]), f[3]
     if not proto or proto > BB.PROTO + 5 or not day then return end
 
+    -- Version check: 2.0+ clients add their version to K, T, Q and H messages
+    local vField = (kind == "K" and f[10]) or (kind == "T" and f[7]) or (kind == "Q" and f[4]) or (kind == "H" and f[6]) or (kind == "L" and f[10])
+    if kind == "K" or kind == "T" or kind == "Q" or kind == "H" or kind == "L" then
+        self:NoteVersion(sender, vField ~= "" and vField or nil)
+    end
+
     local changed = false
-    if kind == "K" then
+    if kind == "L" then
+        changed = BB.Boards:MergeAllTime(sender, f[4], f[5], f[6], f[7], f[8], f[9])
+    elseif kind == "BL" then
+        lastBoardSeen.ALL = GetTime()
+        for entry in (f[4] or ""):gmatch("[^,]+") do
+            local name, kb, hk, as, hn, hkb, best = entry:match("^([^:]+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
+            if name and not BB:IsMyName(name) and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then changed = true end
+        end
+    elseif kind == "BN" or kind == "BC" or kind == "BR" or kind == "BQ" then
+        if BB.Hunt then
+            local ok, res = pcall(BB.Hunt.OnMessage, BB.Hunt, kind, f, sender)
+            if ok then changed = res and true or false else BB:Log("ERROR in bounty sync: %s", tostring(res)) end
+        end
+    elseif kind == "K" then
         changed = BB:Merge(day, sender, f[4], f[5], f[9])
         local victim, classFile, zone = f[6], f[7] ~= "" and f[7] or nil, f[8]
         BB:AddFeed(sender, victim, classFile, zone)
@@ -190,11 +261,42 @@ end
 -- When someone asks for the board, one guildmate should answer, not all of them.
 -- Everyone waits a random 2-10 seconds; if a board shows up meanwhile, they stay quiet.
 function Comm:ScheduleReply(day)
-    if pendingReply[day] or not BB.db.days[day] or not next(BB.db.days[day]) then return end
+    if pendingReply[day] then return end
+    if day == "ALL" then
+        if not next(BB.db.alltime or {}) then return end
+    elseif not BB.db.days[day] or not next(BB.db.days[day]) then return end
     local asked = GetTime()
     pendingReply[day] = C_Timer.NewTimer(2 + math.random() * 8, function()
         pendingReply[day] = nil
         if lastBoardSeen[day] and lastBoardSeen[day] >= asked then return end
         Comm:SendBoard(day)
     end)
+end
+
+-------------------------------------------------------------------------------
+-- Versions: tell me once when a guildmate runs a newer Bloodboard, and list
+-- guildmates still on a version from before 2.0 (they send no version)
+-------------------------------------------------------------------------------
+
+Comm.versions = {}       -- name -> version string, or false for "older than 2.0"
+local oldWarned = {}
+
+function Comm:NoteVersion(sender, v)
+    if v then
+        self.versions[sender] = v
+        local theirs, mine = BB.VersionNumber(v), BB.VersionNumber(BB.Version())
+        BB.db.updateNotified = BB.db.updateNotified or {}
+        if theirs and mine and theirs > mine and not BB.db.updateNotified[v] then
+            BB.db.updateNotified[v] = true
+            BB:Print("|cffffd100Bloodboard %s is out|r (you have %s). Update it from CurseForge to keep the board in sync.",
+                v, BB.Version())
+        end
+    elseif self.versions[sender] == nil then
+        self.versions[sender] = false
+        if not oldWarned[sender] then
+            oldWarned[sender] = true
+            BB:Print("%s is running an older Bloodboard (before 2.0). Ask them to update so their kills land on the right day.",
+                BB.Colorize(sender, BB:ClassOf(sender)))
+        end
+    end
 end

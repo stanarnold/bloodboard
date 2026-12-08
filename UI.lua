@@ -11,7 +11,8 @@ BB.UI = UI
 local W, H = 400, 640          -- window size (tabs hang below it)
 local HEADER, STATUS = 46, 26  -- title bar and status strip heights
 local LIST_ROWS, FEED_ROWS = 7, 7
-local viewOffset = 0           -- 0 = today, -1 = yesterday, ...
+local viewOffset = 0           -- day view: 0 = today, -1 = yesterday, ...
+local weekOffset = 0           -- week view: 0 = this week, -1 = last week, ...
 
 local MEDIA = "Interface\\AddOns\\Bloodboard\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -269,10 +270,14 @@ function UI:Build()
     end, function() BB:PostToGuild(5, UI.tab) end)
     post.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     post:SetPoint("RIGHT", sync, "LEFT", -6, 0)
+    local export = IconButton(f, "Interface\\Icons\\INV_Misc_Note_01", 24, "Copy this board for Discord",
+        function() BB.Export:Show() end)
+    export.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    export:SetPoint("RIGHT", post, "LEFT", -6, 0)
 
     -- Pages share the space between the title bar and the status strip
     self.pages = {}
-    for _, key in ipairs({ "board", "stats", "settings" }) do
+    for _, key in ipairs({ "board", "stats", "bounties", "settings" }) do
         local p = CreateFrame("Frame", nil, f)
         p:SetPoint("TOPLEFT", 2, -(HEADER + 1))
         p:SetPoint("BOTTOMRIGHT", -2, STATUS)
@@ -281,12 +286,13 @@ function UI:Build()
     end
     self:BuildBoard(self.pages.board)
     self:BuildStats(self.pages.stats)
+    self:BuildBounties(self.pages.bounties)
     self:BuildSettings(self.pages.settings)
     self:BuildStatus(f)
 
     -- Tabs hang under the window
     self.tabs = {}
-    for i, def in ipairs({ { "board", "Board" }, { "stats", "Stats" }, { "settings", "Settings" } }) do
+    for i, def in ipairs({ { "board", "Board" }, { "stats", "Stats" }, { "bounties", "Bounties" }, { "settings", "Settings" } }) do
         local t = CreateFrame("Button", nil, f, "BackdropTemplate")
         Skin(t, { 0.102, 0.078, 0.067, 1 }, C.border, 2)
         t:SetSize(88, 30)
@@ -301,6 +307,7 @@ function UI:Build()
     end
 
     self.tab = BB.db.settings.honorOnly and "honor" or "all"
+    self.range = "day"
     self.page = "board"
     f:SetScript("OnShow", function() UI:ShowPage(UI.page) end)
     local acc = 0
@@ -386,13 +393,19 @@ local CARD = {
 
 function UI:BuildBoard(p)
     -- Day navigation
-    local prev = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", 24, "Previous day", function()
-        viewOffset = math.max(viewOffset - 1, -((BB.db.settings.keepDays or 30) - 1)); UI:Refresh()
+    local prev = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", 24, "Earlier", function()
+        local keep = BB.db.settings.keepDays or 30
+        if UI.range == "week" then weekOffset = math.max(weekOffset - 1, -math.floor((keep - 1) / 7))
+        else viewOffset = math.max(viewOffset - 1, -(keep - 1)) end
+        UI:Refresh()
     end)
+    self.prevDay = prev
     prev.icon:ClearAllPoints(); prev.icon:SetPoint("TOPLEFT", -2, 2); prev.icon:SetPoint("BOTTOMRIGHT", 2, -2)
     prev:SetPoint("TOPLEFT", 12, -10)
-    local nxt = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", 24, "Next day", function()
-        viewOffset = math.min(viewOffset + 1, 0); UI:Refresh()
+    local nxt = IconButton(p, "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up", 24, "Later", function()
+        if UI.range == "week" then weekOffset = math.min(weekOffset + 1, 0)
+        else viewOffset = math.min(viewOffset + 1, 0) end
+        UI:Refresh()
     end)
     nxt.icon:ClearAllPoints(); nxt.icon:SetPoint("TOPLEFT", -2, 2); nxt.icon:SetPoint("BOTTOMRIGHT", 2, -2)
     nxt:SetPoint("TOPRIGHT", -12, -10)
@@ -402,11 +415,18 @@ function UI:BuildBoard(p)
     self.daySub = Text(p, NARROW, 12, C.muted, "CENTER")
     self.daySub:SetPoint("TOP", 0, -27)
 
-    -- All kills / Honor
-    self.boardToggle = Segmented(p, { "All kills", "Honor" }, function(i)
+    -- Day / Week / All time, and All kills / Honor
+    local RANGES = { "day", "week", "all" }
+    self.rangeToggle = Segmented(p, { "Day", "Week", "All time" }, function(i)
+        UI.range = RANGES[i]; UI:Refresh()
+    end)
+    self.rangeToggle:SetPoint("TOPLEFT", 12, -46)
+    self.rangeToggle:SetSize(204, 24)
+    self.rangeIndex = { day = 1, week = 2, all = 3 }
+    self.boardToggle = Segmented(p, { "Kills", "Honor" }, function(i)
         UI.tab = i == 2 and "honor" or "all"; UI:Refresh()
     end)
-    self.boardToggle:SetPoint("TOPLEFT", 12, -46)
+    self.boardToggle:SetPoint("TOPLEFT", self.rangeToggle, "TOPRIGHT", 8, 0)
     self.boardToggle:SetPoint("TOPRIGHT", -12, -46)
 
     -- Podium: 2nd, 1st, 3rd from left to right, bottoms lined up
@@ -429,6 +449,9 @@ function UI:BuildBoard(p)
         c.value:SetPoint("TOP", c.name, "BOTTOM", 0, -3)
         c.sub = Text(c, NARROW, 11, C.muted, "CENTER")
         c.sub:SetPoint("BOTTOM", 0, 6)
+        c:EnableMouse(true)
+        c:SetScript("OnEnter", function(self) if self.player then UI:PlayerTip(self, self.player) end end)
+        c:SetScript("OnLeave", function() GameTooltip:Hide() end)
         self.cards[rank] = c
     end
 
@@ -465,6 +488,9 @@ function UI:BuildBoard(p)
         r.c1 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c1:SetPoint("RIGHT", -90, 0); r.c1:SetWidth(40)
         r.c2 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c2:SetPoint("RIGHT", -50, 0); r.c2:SetWidth(40)
         r.c3 = Text(r, NARROW, 13, C.text, "RIGHT"); r.c3:SetPoint("RIGHT", -10, 0); r.c3:SetWidth(40)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self) if self.player then UI:PlayerTip(self, self.player) end end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
         self.rows[i] = r
     end
     self.empty = Text(p, NARROW, 13, C.muted, "CENTER")
@@ -487,6 +513,7 @@ function UI:BuildBoard(p)
     Rule(p, fy)
     local fh = Text(p, FRIZ, 13, C.gold); fh:SetPoint("TOPLEFT", 12, fy - 8); fh:SetText("Recent kills")
     local fs = Text(p, NARROW, 11, C.muted, "RIGHT"); fs:SetPoint("TOPRIGHT", -12, fy - 10); fs:SetText("guild-wide")
+    self.hotZone = fs
     self.feed = {}
     for i = 1, FEED_ROWS do
         local ly = fy - 28 - (i - 1) * 16
@@ -508,15 +535,41 @@ local function RepeatCount(feed, i)
     return n
 end
 
+-- range, offset, honor for the board on screen (used by the Discord export)
+local askedAllTime = 0
+
+function UI:CurrentView()
+    local range = self.range or "day"
+    return range, range == "week" and weekOffset or range == "day" and viewOffset or 0, self.tab == "honor"
+end
+
 function UI:RefreshBoard()
     local day = BB.Today(viewOffset)
     local honorTab = self.tab == "honor"
-    self.dayTitle:SetText(viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or NiceDay(day))
-    self.daySub:SetText(NiceDay(day) .. " \194\183 server time")
-    self.nextDay:SetAlpha(viewOffset == 0 and 0.4 or 1)
+    local range = self.range or "day"
+    local list, title, sub = BB.Boards:View(UI:CurrentView())
+    if range == "day" then
+        self.dayTitle:SetText(viewOffset == 0 and "Today" or viewOffset == -1 and "Yesterday" or NiceDay(day))
+        self.daySub:SetText(NiceDay(day) .. " \194\183 server time")
+        self.nextDay:SetAlpha(viewOffset == 0 and 0.4 or 1)
+    else
+        self.dayTitle:SetText(title)
+        self.daySub:SetText(sub)
+        self.nextDay:SetAlpha(weekOffset == 0 and 0.4 or 1)
+    end
+    self.prevDay:SetShown(range ~= "all"); self.nextDay:SetShown(range ~= "all")
+    if range == "all" and GetTime() - askedAllTime > 120 then
+        askedAllTime = GetTime()
+        BB:SafeSync(BB.Comm.RequestBoard, "ALL")
+    end
+    self.rangeToggle:Select(self.rangeIndex[range])
     self.boardToggle:Select(honorTab and 2 or 1)
-
-    local list = honorTab and BB:RankedHonor(day) or BB:Ranked(day)
+    if range == "day" then
+        local zone, n = BB.Boards:HotZone(day)
+        self.hotZone:SetText(zone and string.format("hot zone: |cffff8c5a%s|r \194\183 %d", zone, n) or "guild-wide")
+    else
+        self.hotZone:SetText("guild-wide")
+    end
     local function Cols(e)
         if honorTab then return e.hn, e.hkb, e.hk end
         return e.kb, e.hk, e.as
@@ -527,6 +580,7 @@ function UI:RefreshBoard()
 
     for rank = 1, 3 do
         local c, e = self.cards[rank], list[rank]
+        c.player = e and e.name
         if e then
             local v1, v2, v3 = Cols(e)
             c.name:SetText(ClassName(e.name))
@@ -540,6 +594,7 @@ function UI:RefreshBoard()
     local top = list[1] and (Cols(list[1])) or 0
     for i = 1, LIST_ROWS do
         local r, e = self.rows[i], list[i + 3]
+        r.player = e and e.name
         if e then
             local v1, v2, v3 = Cols(e)
             r.rank:SetText(i + 3)
@@ -554,8 +609,9 @@ function UI:RefreshBoard()
             r:Hide()
         end
     end
-    self.empty:SetText(#list == 0 and (honorTab and "No kill honor recorded for this day yet."
-        or "No kills recorded for this day yet.") or "")
+    local period = range == "day" and "this day" or range == "week" and "this week" or "anyone yet"
+    self.empty:SetText(#list == 0 and (honorTab and ("No kill honor recorded for " .. period .. ".")
+        or ("No kills recorded for " .. period .. ".")) or "")
 
     -- Pinned row for me
     local me, mine, myRank = BB.Me(), nil, nil
@@ -826,6 +882,11 @@ local GROUPS = {
                         tip = "Move the eye, then lock it in place",
                         click = function() BB.Targeted:Command(BB.db.settings.eyeUnlocked and "lock" or "move") end } } },
         { label = "Soft ping with the eye", get = Flag("targetSound", true), set = SetFlag("targetSound", "Targeted warning sound") },
+        { label = "Kill flash", sub = "red pulse on a killing blow", get = Flag("killFlash", true), set = SetFlag("killFlash", "Kill flash"),
+          buttons = { { label = "Test", tip = "Show the kill flash", click = function()
+              local was = BB.db.settings.killFlash; BB.db.settings.killFlash = true; BB.Flash:Play(); BB.db.settings.killFlash = was
+          end } } },
+        { label = "Bounty & nemesis alerts", get = Flag("huntAlerts", true), set = SetFlag("huntAlerts", "Bounty and nemesis alerts") },
     } },
     { title = "Board & data", options = {
         { label = "Share my kills with the guild", get = Flag("shareKills", true), set = SetFlag("shareKills", "Sharing kills with guild") },
@@ -899,6 +960,187 @@ function UI:RefreshSettings()
 end
 
 -------------------------------------------------------------------------------
+-- Guildmate tooltip (board rows and podium cards)
+-------------------------------------------------------------------------------
+
+function UI:PlayerTip(owner, name)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(ClassName(name))
+    local function Line(label, e)
+        if not e then return end
+        GameTooltip:AddDoubleLine(label, string.format("%d KBs \194\183 %d HKs \194\183 %d asst \194\183 %s honor",
+            e.kb or 0, e.hk or 0, e.as or 0, BreakUpLargeNumbers and BreakUpLargeNumbers(e.hn or 0) or (e.hn or 0)),
+            0.66, 0.61, 0.53, 1, 1, 1)
+    end
+    Line("Today", (BB.db.days[BB.Today()] or {})[name])
+    Line("This week", BB.Boards:WeekMap(0)[name])
+    local all = BB.Boards:AllTimeMap()[name]
+    Line("All time", all)
+    if all and (all.best or 0) > 0 then
+        GameTooltip:AddDoubleLine("Best kill streak", tostring(all.best), 0.66, 0.61, 0.53, 1, 0.82, 0)
+    end
+    local collected = 0
+    for _, c in ipairs(BB.Hunt and BB.Hunt:Claims() or {}) do if c.killer == name then collected = collected + 1 end end
+    if collected > 0 then
+        GameTooltip:AddDoubleLine("Bounties collected", tostring(collected), 0.66, 0.61, 0.53, 1, 0.82, 0)
+    end
+    if name ~= BB.Me() and BB.Comm and BB.Comm.versions then
+        local v = BB.Comm.versions[name]
+        if v == false then
+            GameTooltip:AddLine("Running an older Bloodboard (before 2.0)", 1, 0.4, 0.3)
+        elseif v then
+            GameTooltip:AddLine("Bloodboard " .. v, 0.5, 0.5, 0.5)
+        end
+    end
+    GameTooltip:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Bounties tab
+-------------------------------------------------------------------------------
+
+local BOUNTY_ROWS, CLAIM_ROWS = 7, 5
+
+function UI:BuildBounties(p)
+    local t = Text(p, FRIZ, 15, { 0.94, 0.89, 0.78 })
+    t:SetPoint("TOPLEFT", 12, -12)
+    t:SetText("Bounties")
+    local hint = Text(p, NARROW, 11, C.muted, "RIGHT")
+    hint:SetPoint("TOPRIGHT", -12, -15)
+    hint:SetText("first guildmate to kill them collects")
+
+    -- Name box + Place + Target
+    local boxBg = Box(p, { 0.055, 0.043, 0.035, 1 }, C.border)
+    boxBg:SetPoint("TOPLEFT", 12, -38)
+    boxBg:SetSize(196, 24)
+    local box = CreateFrame("EditBox", nil, boxBg)
+    box:SetPoint("TOPLEFT", 8, 0)
+    box:SetPoint("BOTTOMRIGHT", -6, 0)
+    box:SetAutoFocus(false)
+    box:SetFontObject(Font(NARROW, 13))
+    box:SetTextColor(unpack(C.text))
+    box:SetMaxLetters(40)
+    local placeholder = Text(boxBg, NARROW, 13, C.muted)
+    placeholder:SetPoint("LEFT", 8, 0)
+    placeholder:SetText("Enemy player's name")
+    box:SetScript("OnTextChanged", function(self) placeholder:SetShown(self:GetText() == "") end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local function PlaceTyped()
+        local name = box:GetText()
+        if name and name:match("%S") then
+            BB.Hunt:PlaceName(name)
+            box:SetText(""); box:ClearFocus()
+        end
+    end
+    box:SetScript("OnEnterPressed", PlaceTyped)
+    local place = SmallButton(p, "Place", function() PlaceTyped(); UI:Refresh() end, 56)
+    place:SetHeight(24)
+    place:SetPoint("LEFT", boxBg, "RIGHT", 6, 0)
+    Tip(place, "Put a bounty on the name you typed")
+    local target = SmallButton(p, "On my target", function()
+        if UnitExists("target") and UnitIsPlayer("target") and UnitCanAttack("player", "target") then
+            BB.Hunt:Command("", "")
+        else
+            BB:Print("Target an enemy player first.")
+        end
+        UI:Refresh()
+    end, 104)
+    target:SetHeight(24)
+    target:SetPoint("LEFT", place, "RIGHT", 6, 0)
+
+    -- Open bounties
+    local oy = -74
+    local oh = Text(p, FRIZ, 13, C.gold); oh:SetPoint("TOPLEFT", 12, oy); oh:SetText("Open")
+    self.bountyCount = Text(p, NARROW, 11, C.muted, "RIGHT"); self.bountyCount:SetPoint("TOPRIGHT", -12, oy - 2)
+    self.bountyRows = {}
+    for i = 1, BOUNTY_ROWS do
+        local r = CreateFrame("Frame", nil, p)
+        r:SetHeight(24)
+        r:SetPoint("TOPLEFT", 4, oy - 18 - (i - 1) * 24)
+        r:SetPoint("TOPRIGHT", -4, oy - 18 - (i - 1) * 24)
+        if i % 2 == 0 then
+            local bg = r:CreateTexture(nil, "BACKGROUND")
+            bg:SetAllPoints(); bg:SetColorTexture(1, 1, 1, 0.025)
+        end
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetTexture(MEDIA .. "icon")
+        r.icon:SetSize(16, 16)
+        r.icon:SetPoint("LEFT", 8, 0)
+        r.name = Text(r, NARROW, 13); r.name:SetPoint("LEFT", 30, 0); r.name:SetWidth(150)
+        r.by = Text(r, NARROW, 12, C.muted); r.by:SetPoint("LEFT", 186, 0); r.by:SetWidth(130)
+        r.remove = SmallButton(r, "Remove", function(self) BB.Hunt:Remove(self.victim); UI:Refresh() end, 56)
+        r.remove:SetPoint("RIGHT", -6, 0)
+        self.bountyRows[i] = r
+    end
+    self.noBounties = Text(p, NARROW, 12, C.muted)
+    self.noBounties:SetPoint("TOPLEFT", 12, oy - 24)
+    self.noBounties:SetText("No open bounties. Name someone who's been a problem.")
+
+    -- Collected
+    local cy = oy - 18 - BOUNTY_ROWS * 24 - 12
+    Rule(p, cy)
+    local ch = Text(p, FRIZ, 13, C.gold); ch:SetPoint("TOPLEFT", 12, cy - 8); ch:SetText("Collected")
+    self.claimLines = {}
+    for i = 1, CLAIM_ROWS do
+        local ly = cy - 28 - (i - 1) * 16
+        local left = Text(p, NARROW, 12); left:SetPoint("TOPLEFT", 12, ly); left:SetWidth(290)
+        local when = Text(p, NARROW, 12, C.muted, "RIGHT"); when:SetPoint("TOPRIGHT", -12, ly); when:SetWidth(80)
+        self.claimLines[i] = { left = left, when = when }
+    end
+
+    -- Nemesis
+    local ny = cy - 28 - CLAIM_ROWS * 16 - 10
+    local card = Box(p, { 0.12, 0.05, 0.05, 1 }, { 0.45, 0.12, 0.14, 1 })
+    card:SetPoint("TOPLEFT", 12, ny)
+    card:SetPoint("TOPRIGHT", -12, ny)
+    card:SetHeight(54)
+    local skull = card:CreateTexture(nil, "ARTWORK")
+    skull:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
+    skull:SetSize(28, 28)
+    skull:SetPoint("LEFT", 10, 0)
+    local nt = Text(card, FRIZ, 13, { 1, 0.45, 0.4 }); nt:SetPoint("TOPLEFT", 48, -9); nt:SetText("Your nemesis")
+    self.nemesisName = Text(card, NARROW, 14); self.nemesisName:SetPoint("TOPLEFT", 48, -27); self.nemesisName:SetWidth(310)
+end
+
+function UI:RefreshBounties()
+    local list = BB.Hunt:Active()
+    self.bountyCount:SetText(#list == 1 and "1 open" or (#list .. " open"))
+    self.noBounties:SetShown(#list == 0)
+    local me = BB.Me()
+    for i, r in ipairs(self.bountyRows) do
+        local e = list[i]
+        if e then
+            r.name:SetText(BB.Colorize(e.victim, e.class))
+            r.by:SetText("by " .. (e.by or "?") .. " \194\183 " .. BB.Hunt.Ago(e.t))
+            r.remove.victim = e.victim
+            r.remove:SetShown(e.by == me)
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    local claims = BB.Hunt:Claims()
+    for i, line in ipairs(self.claimLines) do
+        local c = claims[i]
+        if c then
+            line.left:SetText(string.format("%s %scollected|r %s", ClassName(c.killer), MUTED_HEX,
+                BB.Colorize(c.victim, BB.db.rivals and BB.db.rivals[c.victim] and BB.db.rivals[c.victim].class)))
+            line.when:SetText(BB.Hunt.Ago(c.t))
+        else
+            line.left:SetText(i == 1 and (MUTED_HEX .. "Nobody has collected a bounty yet.|r") or "")
+            line.when:SetText("")
+        end
+    end
+    local name, r = BB:Nemesis()
+    if name then
+        self.nemesisName:SetText(string.format("%s  %s\194\183 killed you %d \194\183 you killed them %d|r",
+            BB.Colorize(name, r.class), MUTED_HEX, r.d or 0, r.k or 0))
+    else
+        self.nemesisName:SetText(MUTED_HEX .. "Nobody yet. It takes 3 deaths to the same player.|r")
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Refresh / open
 -------------------------------------------------------------------------------
 
@@ -906,6 +1148,7 @@ function UI:Refresh()
     if not (self.frame and self.frame:IsShown()) then return end
     if self.page == "board" then self:RefreshBoard()
     elseif self.page == "stats" then self:RefreshStats()
+    elseif self.page == "bounties" then self:RefreshBounties()
     else self:RefreshSettings() end
     self:RefreshStatus()
 end
