@@ -1,4 +1,4 @@
-## Bloodboard 1.2.0
+## Bloodboard 1.19.0
 
 ### New
 - **A redesigned window with three tabs: Board, Stats and Settings.** The checkboxes no longer crowd the board.
