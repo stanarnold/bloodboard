@@ -6,15 +6,16 @@ A world PvP kill tracker for WoW: Forever. It records your kills outside battleg
 Copy the `Bloodboard` folder to `World of Warcraft\_forever_\Interface\AddOns\`. Your Forever install folder may have a different name. Every guildmate who wants to appear on the board needs the addon too.
 
 ## The window
-`/bboard` opens a window with four tabs along the bottom:
-- **Board:** the top killers. Switch between **Day**, **Week** and **All time**, and between **Kills** and **Honor**. The arrows step back through earlier days or weeks. The top three stand on a podium, everyone else is listed below with a bar showing their kills against the leader's, and your own row stays pinned at the bottom of the list. Hover over anyone to see their day, week and all-time numbers, best kill streak and Bloodboard version. **Recent kills** shows the latest guild kills with the victim's level, the zone and a ×N tag for repeat kills, and the day's **hot zone**: where the guild drew the most blood.
+`/bboard` opens a window with five tabs along the bottom:
+- **Week:** the main board, covering everything since the weekly server reset (Tuesday on US realms). Switch between **This week** and **All time**, and between **Kills** and **Honor**. The arrows step back through earlier weeks. The top three stand on a podium, everyone else is listed below with a bar showing their kills against the leader's, and your own row stays pinned at the bottom of the list. Hover over anyone to see their day, week and all-time numbers, best kill streak and Bloodboard version.
+- **Today:** the same board for a single day, with arrows to step back through earlier days. **Recent kills** shows the latest guild kills with the victim's level, the zone and a ×N tag for repeat kills, and the day's **hot zone**: where the guild drew the most blood.
 - **Stats:** your killing blows, HKs, assists, deaths, K/D and kill honor, today or lifetime, plus the callouts you earned today, the players you kill most, the players who kill you most and your recent deaths.
 - **Bounties:** place bounties, see who's wanted, who collected, and your nemesis.
 - **Settings:** every option, grouped into Announcements, Alerts, and Board & data.
 
-The title bar has four buttons: **copy for Discord** (the note), **post to guild chat** (the horn), **sync** (the arrows) and **close**. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
+The title bar has four buttons: **copy for Discord** (the note), **post the board you're viewing to guild chat** (the horn), **sync** (the arrows) and **close**. The strip at the bottom shows whether honor mode is on, when the board last synced and how many guildmates are running Bloodboard. Drag the window anywhere; it remembers where you left it.
 
-On Mondays the login recap also names last week's champion and the week's top honor earner.
+The first time you log in after the weekly reset, Bloodboard names last week's champion and the week's top honor earner.
 
 When yesterday's top killer logs in for the first time that day, one guildmate's Bloodboard greets them in guild chat ("Look who it is..."). It only happens once a day, only when the top killer runs Bloodboard 2.0 or later, and only from guildmates with guild announcements on. Turn it off in Settings (Welcome back yesterday's top killer).
 
@@ -22,7 +23,7 @@ The **minimap button** opens the board with a left-click and the Settings tab wi
 
 ## Use
 - `/bboard`: open or close the board. You can also open it from the minimap AddOns menu.
-- `/bboard post [n]`: post today's top n killers to guild chat (5 if you leave out n).
+- `/bboard post [n]`: post this week's top n killers to guild chat (5 if you leave out n). The horn button posts whichever board you're viewing.
 - `/bboard sync`: ask your guildmates for today's board.
 - `/bboard share`: turn sharing your kills with the guild on or off.
 - `/bboard chat`, or the Settings tab: post your killing blows in guild chat. This is on by default. Kills from one fight go out together once you leave combat.

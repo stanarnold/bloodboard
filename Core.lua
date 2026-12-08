@@ -1264,7 +1264,26 @@ end
 -- Daily recap and guild chat post
 -------------------------------------------------------------------------------
 
+-- First login after the weekly reset: last week's champions
+function BB:ShowWeekRecap()
+    if not self.Boards then return end
+    local _, weekStart = self.Boards:WeekDays(0)
+    if self.db.weekRecapShown == weekStart then return end
+    self.db.weekRecapShown = weekStart
+    local week = self.Boards:WeekMap(-1)
+    local wk, wh = self:RankMap(week)[1], self:RankedHonor(nil, week)[1]
+    if wk and wk.kb > 0 then
+        self:Print("|cffffd100Last week's champion:|r %s with |cffffd100%d|r killing blows. The weekly board has reset.",
+            BB.Colorize(wk.name, self:ClassOf(wk.name)), wk.kb)
+        if wh and wh.hn > 0 then
+            self:Print("Most kill honor last week: %s with |cffffd100%d|r honor.",
+                BB.Colorize(wh.name, self:ClassOf(wh.name)), wh.hn)
+        end
+    end
+end
+
 function BB:ShowRecap()
+    self:SafeCall("weekly recap", self.ShowWeekRecap, self)
     local yesterday = BB.Today(-1)
     if self.db.recapShown == yesterday then return end
     local list = self:Ranked(yesterday)
@@ -1289,21 +1308,6 @@ function BB:ShowRecap()
     end
 
     if shown then self.db.recapShown = yesterday end
-
-    -- Mondays: last week's champions
-    if BB.Weekday() == 1 and self.Boards and self.db.weekRecapShown ~= BB.Today() then
-        local week = self.Boards:WeekMap(-1)
-        local wk, wh = self:RankMap(week)[1], self:RankedHonor(nil, week)[1]
-        if wk and wk.kb > 0 then
-            self.db.weekRecapShown = BB.Today()
-            self:Print("|cffffd100Last week's champion:|r %s with |cffffd100%d|r killing blows.",
-                BB.Colorize(wk.name, self:ClassOf(wk.name)), wk.kb)
-            if wh and wh.hn > 0 then
-                self:Print("Most kill honor last week: %s with |cffffd100%d|r honor.",
-                    BB.Colorize(wh.name, self:ClassOf(wh.name)), wh.hn)
-            end
-        end
-    end
 end
 
 -- Kill announcements. Two independent channels:
@@ -1738,15 +1742,23 @@ local postingBoard = false
 
 -- which: "all" (killing blows) or "honor" (kill honor earned); defaults to the
 -- board the window shows, else honor mode's board.
-function BB:PostToGuild(count, which)
+-- range: "week" (default), "day" or "all"; offset: weeks or days back
+function BB:PostToGuild(count, which, range, offset)
     if not IsInGuild() then self:Print("You are not in a guild."); return end
     if postingBoard then self:Print("Still posting the last report, one moment."); return end
     which = which or (BB.UI and BB.UI.tab) or (self.db.settings.honorOnly and "honor" or "all")
     local honor = which == "honor"
-    local list = honor and self:RankedHonor() or self:Ranked()
-    if #list == 0 then self:Print(honor and "No kill honor recorded today yet." or "No kills recorded today yet."); return end
+    range, offset = range or "week", offset or 0
+    local list, title = BB.Boards:View(range, offset, honor)
+    local when
+    if range == "day" then
+        when = offset == 0 and "today" or offset == -1 and "yesterday" or ("on " .. BB.Boards.Short(BB.Today(offset)))
+    else
+        when = (title or "This week"):gsub("^%u", string.lower)
+    end
+    if #list == 0 then self:Print(honor and "No kill honor recorded %s yet." or "No kills recorded %s yet.", when); return end
 
-    local lines = { string.format(honor and "%s %s top honor today:" or "%s %s top killers today:", BB.ChatTag(), BB.GUILD) }
+    local lines = { string.format(honor and "%s %s top honor %s:" or "%s %s top killers %s:", BB.ChatTag(), BB.GUILD, when) }
     for i = 1, math.min(count or 5, #list) do
         local e = list[i]
         local line
@@ -1907,7 +1919,7 @@ end)
 local function Help()
     BB:Print("Commands:")
     print("  /bboard              - toggle the board")
-    print("  /bboard post [n]     - post today's top n (default 5) to guild chat")
+    print("  /bboard post [n]     - post this week's top n (default 5) to guild chat")
     print("  /bboard sync         - ask guildmates for today's board")
     print("  /bboard share        - toggle sharing your kills with the guild")
     print("  /bboard chat         - toggle posting your kills in guild chat")

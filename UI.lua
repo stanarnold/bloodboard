@@ -267,7 +267,10 @@ function UI:Build()
     sync:SetPoint("RIGHT", close, "LEFT", -6, 0)
     local post = IconButton(f, "Interface\\Icons\\INV_Misc_Horn_01", 24, function()
         return UI.tab == "honor" and "Post the Honor board to guild chat" or "Post the top killers to guild chat"
-    end, function() BB:PostToGuild(5, UI.tab) end)
+    end, function()
+        local range, offset, honor = UI:CurrentView()
+        BB:PostToGuild(5, honor and "honor" or "all", range, offset)
+    end)
     post.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     post:SetPoint("RIGHT", sync, "LEFT", -6, 0)
     local export = IconButton(f, "Interface\\Icons\\INV_Misc_Note_01", 24, "Copy this board for Discord",
@@ -292,11 +295,11 @@ function UI:Build()
 
     -- Tabs hang under the window
     self.tabs = {}
-    for i, def in ipairs({ { "board", "Board" }, { "stats", "Stats" }, { "bounties", "Bounties" }, { "settings", "Settings" } }) do
+    for i, def in ipairs({ { "week", "Week" }, { "day", "Today" }, { "stats", "Stats" }, { "bounties", "Bounties" }, { "settings", "Settings" } }) do
         local t = CreateFrame("Button", nil, f, "BackdropTemplate")
         Skin(t, { 0.102, 0.078, 0.067, 1 }, C.border, 2)
-        t:SetSize(88, 30)
-        t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 14 + (i - 1) * 92, 2)
+        t:SetSize(70, 30)
+        t:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12 + (i - 1) * 75, 2)
         t:SetFrameLevel(math.max(1, f:GetFrameLevel() - 1))
         t.text = Text(t, NARROW, 14, C.text, "CENTER")
         t.text:SetPoint("CENTER", 0, -1)
@@ -307,8 +310,9 @@ function UI:Build()
     end
 
     self.tab = BB.db.settings.honorOnly and "honor" or "all"
-    self.range = "day"
-    self.page = "board"
+    self.range = "week"
+    self.weekRange = "week"     -- the Week tab shows "week" or "all"
+    self.page = "week"
     f:SetScript("OnShow", function() UI:ShowPage(UI.page) end)
     local acc = 0
     f:SetScript("OnUpdate", function(_, e)   -- keep "x min ago" texts fresh
@@ -317,9 +321,16 @@ function UI:Build()
     end)
 end
 
+-- The Week and Today tabs share the board page
+local PAGE_OF = { week = "board", day = "board" }
+
 function UI:ShowPage(key)
+    if key == "board" then key = "week" end
     self.page = key
-    for k, p in pairs(self.pages) do p:SetShown(k == key) end
+    if key == "day" then self.range = "day"
+    elseif key == "week" then self.range = self.weekRange or "week" end
+    local frameKey = PAGE_OF[key] or key
+    for k, p in pairs(self.pages) do p:SetShown(k == frameKey) end
     for _, t in ipairs(self.tabs) do
         if t.key == key then
             t:SetBackdropColor(0.165, 0.114, 0.094, 1); t:SetBackdropBorderColor(0.478, 0.369, 0.243, 1)
@@ -416,18 +427,18 @@ function UI:BuildBoard(p)
     self.daySub:SetPoint("TOP", 0, -27)
 
     -- Day / Week / All time, and All kills / Honor
-    local RANGES = { "day", "week", "all" }
-    self.rangeToggle = Segmented(p, { "Day", "Week", "All time" }, function(i)
-        UI.range = RANGES[i]; UI:Refresh()
+    local RANGES = { "week", "all" }
+    self.rangeToggle = Segmented(p, { "This week", "All time" }, function(i)
+        UI.weekRange = RANGES[i]; UI.range = RANGES[i]; UI:Refresh()
     end)
     self.rangeToggle:SetPoint("TOPLEFT", 12, -46)
-    self.rangeToggle:SetSize(204, 24)
-    self.rangeIndex = { day = 1, week = 2, all = 3 }
+    self.rangeToggle:SetSize(184, 24)
+    self.rangeIndex = { week = 1, all = 2 }
     self.boardToggle = Segmented(p, { "Kills", "Honor" }, function(i)
         UI.tab = i == 2 and "honor" or "all"; UI:Refresh()
     end)
-    self.boardToggle:SetPoint("TOPLEFT", self.rangeToggle, "TOPRIGHT", 8, 0)
     self.boardToggle:SetPoint("TOPRIGHT", -12, -46)
+    self.boardToggle:SetHeight(24)
 
     -- Podium: 2nd, 1st, 3rd from left to right, bottoms lined up
     local podiumBottom = -182
@@ -562,7 +573,16 @@ function UI:RefreshBoard()
         askedAllTime = GetTime()
         BB:SafeSync(BB.Comm.RequestBoard, "ALL")
     end
-    self.rangeToggle:Select(self.rangeIndex[range])
+    -- Week tab: This week / All time on the left; Today tab: Kills / Honor across the whole row
+    self.rangeToggle:SetShown(range ~= "day")
+    self.boardToggle:ClearAllPoints()
+    self.boardToggle:SetPoint("TOPRIGHT", self.pages.board, "TOPRIGHT", -12, -46)
+    if range == "day" then
+        self.boardToggle:SetPoint("TOPLEFT", self.pages.board, "TOPLEFT", 12, -46)
+    else
+        self.boardToggle:SetPoint("TOPLEFT", self.rangeToggle, "TOPRIGHT", 8, 0)
+        self.rangeToggle:Select(self.rangeIndex[range])
+    end
     self.boardToggle:Select(honorTab and 2 or 1)
     if range == "day" then
         local zone, n = BB.Boards:HotZone(day)
@@ -1323,7 +1343,7 @@ end
 
 function UI:Refresh()
     if not (self.frame and self.frame:IsShown()) then return end
-    if self.page == "board" then self:RefreshBoard()
+    if self.page == "week" or self.page == "day" then self:RefreshBoard()
     elseif self.page == "stats" then self:RefreshStats()
     elseif self.page == "bounties" then self:RefreshBounties()
     else self:RefreshSettings() end

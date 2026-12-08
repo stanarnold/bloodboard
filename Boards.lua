@@ -1,6 +1,7 @@
 -- Week and all-time boards.
 --
--- Week: the daily boards from Monday to Sunday (server time), added up.
+-- Week: the daily boards since the last weekly server reset (Tuesday on US
+-- realms; the game says which day), added up.
 -- All time: for each player, the days already folded into db.archive (when old
 -- days are pruned) plus the days still kept. Guildmates also send their own
 -- totals (L messages), and the higher figure wins, so the board fills in days
@@ -13,10 +14,31 @@ BB.Boards = Boards
 
 local FIELDS = { "kb", "hk", "as", "hn", "hkb" }
 
--- Server days of a week, Monday first: n = 0 this week, -1 last week, ...
--- Days still in the future are left out.
+local DAY_NAMES = { [0] = "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
+local resetWeekday
+
+-- Server weekday of the weekly reset (0 = Sunday ... 6 = Saturday). Asks the
+-- game once; Tuesday if it can't tell.
+function Boards:ResetWeekday()
+    if resetWeekday then return resetWeekday end
+    local wd = 2
+    local fn = C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset
+    if fn then
+        local ok, secs = pcall(fn)
+        if ok and type(secs) == "number" and not BB.IsSecret(secs) and secs > 0 and secs <= 7 * 86400 then
+            wd = BB.Weekday(secs / 86400)
+            resetWeekday = wd
+        end
+    end
+    return wd
+end
+
+function Boards:ResetDayName() return DAY_NAMES[self:ResetWeekday()] end
+
+-- Server days of a board week, reset day first: n = 0 this week, -1 last week, ...
+-- Days still in the future are left out. Also returns the first and last day.
 function Boards:WeekDays(n)
-    local back = (BB.Weekday() + 6) % 7      -- days since Monday
+    local back = (BB.Weekday() - self:ResetWeekday() + 7) % 7      -- days since the reset day
     local start = -back + 7 * (n or 0)
     local days = {}
     for i = 0, 6 do
@@ -117,8 +139,9 @@ function Boards:View(range, offset, honor)
         local map = self:WeekMap(offset)
         local _, first, last = self:WeekDays(offset)
         local title = offset == 0 and "This week" or offset == -1 and "Last week" or ("Week of " .. Boards.Short(first))
-        return honor and BB:RankedHonor(nil, map) or BB:RankMap(map), title,
-            Boards.Short(first) .. " \226\128\147 " .. Boards.Short(last) .. " \194\183 server time", map
+        local sub = Boards.Short(first) .. " \226\128\147 " .. Boards.Short(last)
+        if offset == 0 then sub = sub .. " \194\183 resets " .. self:ResetDayName() end
+        return honor and BB:RankedHonor(nil, map) or BB:RankMap(map), title, sub, map
     elseif range == "all" then
         local map = self:AllTimeMap()
         return honor and BB:RankedHonor(nil, map) or BB:RankMap(map), "All time", "everything Bloodboard has seen", map

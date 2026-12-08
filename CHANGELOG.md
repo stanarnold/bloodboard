@@ -1,26 +1,32 @@
 ## Bloodboard 2.0.0
 
-### New
-- **Bounties.** Put a mark on an enemy player with `/bboard bounty <name>`, on your target, or from the new **Bounties** tab. Every guildmate sees it, the target gets a marker over their nameplate and an on-screen alert when they're nearby, and the first guildmate to land the killing blow collects it, with a **Bounty Hunter!** callout and a guild chat announcement.
+### Highlights
+- **A weekly board.** The main board now covers the whole week and resets with the weekly server reset (Tuesday on US realms). Today's board has its own **Today** tab. The first time you log in after the reset, Bloodboard names last week's champion and top honor earner.
+- **A redesigned window.** The top three killers stand on a podium, everyone else gets a bar showing their kills against the leader's, and your own row stays pinned below the list. Tabs along the bottom: **Week**, **Today**, **Stats**, **Bounties** and **Settings**.
+- **Bounties.** Put a mark on an enemy player with `/bboard bounty <name>`, on your target, or from the **Bounties** tab. Every guildmate sees it, the target gets a marker over their nameplate and an on-screen alert when they're nearby, and the first guildmate to land the killing blow collects it, with a **Bounty Hunter!** callout and a guild chat announcement.
 - **Nemesis.** The enemy who has killed you most (at least 3 times) becomes your nemesis. You get an alert and a skull over their nameplate when they're nearby, and **Nemesis Slain!** when you get them back.
-- **Enemy tooltips.** Hover over an enemy player to see your record against them: kills each way, and where and when you last met.
-- **Week and all-time boards.** Switch the board between **Day**, **Week** and **All time**. On Mondays the login recap names last week's champion and top honor earner.
-- **Guildmate tooltips.** Hover over anyone on the board to see their day, week and all-time numbers, best kill streak and Bloodboard version.
-- **Hot zone.** The board shows where the guild drew the most blood today.
-- **Kill flash.** A quick red pulse around the screen edges on every killing blow. Turn it off in Settings.
-- **Discord export.** `/bboard export`, or the note button in the title bar, gives you the board as Discord-ready text to copy and paste.
-- **Welcome back the champ.** When yesterday's top killer logs in for the first time that day, a guildmate's Bloodboard greets them in guild chat with one of 8 lines, like "Look who it is: Extraspare Parts, yesterday's big killer with 6 killing blows." It posts once, from one guildmate. Turn it off in Settings.
 - **Your own kill posts.** Kill posts now pick from 10 built-in lines, and you can write your own with placeholders like `{who}`, `{zone}` and `{today}`. The new **Lines editor** (Settings → Kill lines, or `/bboard lines`) lets you add lines with a live preview, switch built-in ones off, or use only your own. It edits the roast and welcome lines too. From chat: `/bboard killmsg add <text>`.
-- **Update nudge.** Bloodboard tells you once when a guildmate runs a newer version, and names guildmates still on a version from before 2.0.
-- **A redesigned window** with Board, Stats, Bounties and Settings tabs. The top three killers stand on a podium, everyone else gets a bar showing their kills against the leader's, and your own row stays pinned below the list. Recent kills show the victim's level and a ×N tag for repeat kills.
+- **Welcome back the champ.** When yesterday's top killer logs in for the first time that day, a guildmate's Bloodboard greets them in guild chat with one of 8 lines, like "Look who it is: Extraspare Parts, yesterday's big killer with 6 killing blows." It posts once, from one guildmate. Turn it off in Settings.
+- **Discord export.** `/bboard export`, or the note button in the title bar, gives you the board as Discord-ready text to copy and paste.
+
+### Also new
+- **All-time board.** The Week tab switches between **This week** and **All time**.
+- **Enemy tooltips.** Hover over an enemy player to see your record against them: kills each way, and where and when you last met.
+- **Guildmate tooltips.** Hover over anyone on the board to see their day, week and all-time numbers, best kill streak and Bloodboard version.
+- **Hot zone.** The Today board shows where the guild drew the most blood.
+- **Kill flash.** A quick red pulse around the screen edges on every killing blow. Turn it off in Settings.
 - **Stats tab.** Big numbers for today or lifetime, the callouts you earned today, the players you kill most and who kill you most, and your recent deaths.
 - **Settings tab.** Every option in one place, grouped into Announcements, Alerts, and Board & data, with new buttons for the guild chat rate and how many days of history to keep.
-- **Title bar buttons** for Discord export, posting to guild and syncing, plus a status strip showing honor mode, the last sync and how many guildmates run Bloodboard.
+- **Title bar buttons** for Discord export, posting the board you're viewing to guild chat, and syncing, plus a status strip showing honor mode, the last sync and how many guildmates run Bloodboard.
 - **Minimap button.** Left-click opens the board, right-click opens Settings, and you can drag it around the minimap. Hide it in Settings or with `/bboard minimap`.
+- **Update nudge.** Bloodboard tells you once when a guildmate runs a newer version, and names guildmates still on a version from before 2.0.
+- Recent kills show the victim's level and a ×N tag for repeat kills.
+- `/bboard post` now posts the weekly board.
 - The window remembers where you dragged it, and the addon list shows the Bloodboard tally icon.
 
 ### Notes
 - Everyone in the guild should update. Guildmates on older versions still sync the daily boards, but they won't see bounties, the all-time board or each other's versions.
+- The week follows the game's weekly reset day, read from the game, so EU realms reset on Wednesday. Weeks are counted in whole server days.
 - Your all-time total starts from your lifetime stats on the first character you log in with that has kills this month. Alts start from their own recent boards.
 
 ## Bloodboard 1.18.1
