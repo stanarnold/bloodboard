@@ -80,7 +80,9 @@ def main():
         # trim silence from the start, then (by reversing) from the end
         trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
         filters += [trim, "areverse", trim, "areverse"]
-    filters += ["loudnorm=I=-16:TP=-1.5:LRA=11", "afade=t=in:d=0.01"]
+    # even out loudness, then a short fade at each end so a cut through music doesn't click
+    filters += ["loudnorm=I=-16:TP=-1.5:LRA=11", "afade=t=in:d=0.02",
+                "areverse", "afade=t=in:d=0.04", "areverse"]
 
     for name, start, end in read_cues(args.cues):
         a, b = max(0.0, start - args.pad), end + args.pad
