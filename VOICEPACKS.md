@@ -7,7 +7,7 @@ A voice pack is a tiny add-on of its own, named `Bloodboard_Voice_<Something>`. 
 ## The short version
 
 1. Copy the template folder `voicepacks/template/Bloodboard_Voice_MyPack` into `World of Warcraft\_forever_\Interface\AddOns\`.
-2. Rename the folder and its `.toc` file to match, e.g. `Bloodboard_Voice_Grimz` and `Bloodboard_Voice_Grimz.toc`.
+2. Rename the folder and its `.toc` file to match, e.g. `Bloodboard_Voice_Grimz` and `Bloodboard_Voice_Grimz.toc`. The two names must be identical, capitals and underscores included, or WoW won't load the pack.
 3. Open `Pack.lua` and change the `id`, `name` and `author`. Change the `Title` and `Author` lines in the `.toc` file too.
 4. Put your clips in the `Sounds` folder, named after the callouts (`doublekill.ogg`, `firstblood.ogg`, …).
 5. Restart WoW, open Bloodboard's **Settings**, and click the voice pack button on the **Voice-over** row until your pack shows. Or type `/bboard voice pack grimz`.
@@ -96,7 +96,8 @@ Zip the `Bloodboard_Voice_<Something>` folder. Others unzip it into their AddOns
 
 ## When something doesn't play
 
-- **Restart WoW** after adding or renaming a file. `/reload` isn't enough for new files.
+- **Check the folder name.** WoW only loads an add-on whose folder is named exactly like its `.toc` file: `Bloodboard_Voice_Grimz\Bloodboard_Voice_Grimz.toc`, same capitals, underscores not hyphens. Watch out when downloading: a GitHub download or `git clone` names the folder after the repository (`bloodboard-voice-grimz`, `Bloodboard_Voice_Grimz-main`), and unzipping can add an extra folder level (`Bloodboard_Voice_Grimz\Bloodboard_Voice_Grimz\...`). Naming the repository exactly like the add-on folder avoids the first problem.
+- **Restart WoW** after adding a pack or adding or renaming a file. `/reload` doesn't pick up new add-ons or new sound files.
 - **Check the name.** `/bboard voice test doublekill` plays one callout; if you hear text-to-speech, Bloodboard couldn't find `doublekill.ogg` in your pack's `Sounds` folder.
 - **Check the pack is chosen:** `/bboard voice pack` lists the packs and marks the current one. If yours isn't listed, the add-on isn't loaded: check it's ticked in the AddOns list on the character screen.
 - **Old `Bloodboard\Sounds` folder:** files there still work as the built-in **Sounds folder** pack, but a Bloodboard update deletes them. Move them into a pack of your own.
