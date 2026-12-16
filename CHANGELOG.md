@@ -1,3 +1,18 @@
+## Bloodboard 2.1.0
+
+### New
+- **Voice packs.** Callouts can come from voice packs: small add-ons of their own, so a Bloodboard update never deletes them and you can share them. Pick one in Settings (the button on the Voice-over row) or with `/bboard voice pack`. VOICEPACKS.md on the GitHub page explains how to make one, with a template and a script that cuts clips out of one long recording. Files in the old `Bloodboard\Sounds` folder still play, as the **Sounds folder** pack.
+- **Play on more than one computer.** Your all-time totals catch up from the guild when you log in. If you played the same character on another computer, your all-time board picks up the kills from there, and new kills count on top. Your kill log, streaks and Stats tab stay on the computer where they happened.
+- **Dying in a dungeon or battleground keeps your kill streak.** Kills don't count in instances, so deaths there no longer end the streak. Only an open-world death does.
+
+### Fixed
+- Trivial (gray) kills made by your pet now count as killing blows. They give no honor and the game sends no kill event for a pet's blow, so they used to count only as assists.
+- The targeted-warning eye failed to build on Forever (an error when an enemy first targeted you), so it never showed. It works now.
+
+### Notes
+- Voice packs are separate add-ons named `Bloodboard_Voice_<Name>`. Install one next to Bloodboard in your AddOns folder and restart the game. Guide: [VOICEPACKS.md](https://github.com/stanarnold/bloodboard/blob/main/VOICEPACKS.md).
+- The all-time catch-up works with guildmates on any 2.x version: they already store your totals.
+
 ## Bloodboard 2.0.0
 
 ### Highlights
@@ -11,9 +26,6 @@
 
 ### Also new
 - **All-time board.** The Week tab switches between **This week** and **All time**.
-- **Voice packs.** Callouts can come from voice packs: small add-ons of their own, so a Bloodboard update never deletes them and you can share them. Pick one in Settings (the button on the Voice-over row) or with `/bboard voice pack`. VOICEPACKS.md on the GitHub page explains how to make one, with a template and a script that cuts clips out of one long recording. Files in the old `Bloodboard\Sounds` folder still play, as the **Sounds folder** pack.
-- **Dying in a dungeon or battleground keeps your kill streak.** Kills don't count in instances, so deaths there no longer end the streak. Only an open-world death does.
-- **Play on more than one computer.** Your all-time totals catch up from the guild when you log in. If you played the same character on another computer, your all-time board picks up the kills from there, and new kills count on top. Your kill log, streaks and Stats tab stay on the computer where they happened.
 - **Enemy tooltips.** Hover over an enemy player to see your record against them: kills each way, and where and when you last met.
 - **Guildmate tooltips.** Hover over anyone on the board to see their day, week and all-time numbers, best kill streak and Bloodboard version.
 - **Hot zone.** The Today board shows where the guild drew the most blood.
@@ -26,10 +38,6 @@
 - Recent kills show the victim's level and a ×N tag for repeat kills.
 - `/bboard post` now posts the weekly board.
 - The window remembers where you dragged it, and the addon list shows the Bloodboard tally icon.
-
-### Fixed
-- Trivial (gray) kills made by your pet now count as killing blows. They give no honor and the game sends no kill event for a pet's blow, so they used to count only as assists.
-- The targeted-warning eye failed to build on Forever (an error when an enemy first targeted you), so it never showed. It works now.
 
 ### Notes
 - Everyone in the guild should update. Guildmates on older versions still sync the daily boards, but they won't see bounties, the all-time board or each other's versions.
