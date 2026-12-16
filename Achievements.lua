@@ -1,16 +1,15 @@
 -- Bloodboard achievements: voice-over and on-screen callouts for multi-kills,
 -- kill streaks, first blood, revenge and taking the lead on the guild board.
 --
--- Voice: if Interface\AddOns\Bloodboard\Sounds\<key>.ogg (or .mp3) exists it is
--- played; otherwise WoW's built-in text-to-speech reads the line.
+-- Voice: the chosen voice pack's sound file for the callout (Voicepacks.lua);
+-- if the pack has none, WoW's built-in text-to-speech reads the line.
 
-local ADDON, ns = ...
+local _, ns = ...
 local BB = ns.BB
 local Ach = {}
 BB.Ach = Ach
 
 local issecret = BB.IsSecret
-local SOUND_DIR = "Interface\\AddOns\\" .. ADDON .. "\\Sounds\\"
 
 local MULTI_WINDOW = 10   -- seconds between killing blows to chain a multi-kill
 
@@ -90,11 +89,8 @@ end
 
 local function Speak(entry)
     local s = BB.db.settings
-    -- Custom sound file first
-    for _, ext in ipairs({ ".ogg", ".mp3" }) do
-        local ok, willPlay = pcall(PlaySoundFile, SOUND_DIR .. entry.key .. ext, "Master")
-        if ok and willPlay then return "file" end
-    end
+    -- The voice pack's sound file first
+    if BB.Voice:Play(entry.key) then return "file" end
     -- Built-in text-to-speech
     local voice = TTSVoice()
     if voice and C_VoiceChat.SpeakText then
@@ -152,7 +148,7 @@ local function PlayNext()
         return
     end
     local cried = false
-    if s.achCry ~= false then cried = Ach:PlayCry(entry) end
+    if s.achCry ~= false and BB.Voice:CryAllowed() then cried = Ach:PlayCry(entry) end
     local function Line()
         local how = Speak(entry)
         BB:Log("Achievement: %s (cry=%s, voice=%s)", entry.text, tostring(cried), tostring(how))
@@ -245,7 +241,8 @@ function Ach:OnKillingBlow(victim, kbToday)
     end
 end
 
--- Any death ends the streak; a PvP death sets up a revenge target
+-- An open-world death ends the streak (Core skips deaths in instances, where
+-- kills aren't counted); a PvP death sets up a revenge target
 function Ach:OnDeath(killerName)
     local db = BB.db
     if (db.streak or 0) >= 3 then

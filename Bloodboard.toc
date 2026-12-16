@@ -13,6 +13,7 @@ Core.lua
 Lines.lua
 Comm.lua
 Boards.lua
+Voicepacks.lua
 Achievements.lua
 Targeted.lua
 Hunt.lua

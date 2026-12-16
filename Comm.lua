@@ -226,7 +226,14 @@ function Comm:OnMessage(prefix, msg, channel, sender)
         lastBoardSeen.ALL = GetTime()
         for entry in (f[4] or ""):gmatch("[^,]+") do
             local name, kb, hk, as, hn, hkb, best = entry:match("^([^:]+):(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)$")
-            if name and not BB:IsMyName(name) and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then changed = true end
+            if name and BB.Norm(name) == BB.Me() then
+                -- my own row, as the guild knows it from another computer I play on.
+                -- Only an exact match: a loose one once mixed up guildmates with me.
+                local ok, res = pcall(BB.Boards.CatchUpMine, BB.Boards, kb, hk, as, hn, hkb, best)
+                if ok then changed = res or changed else BB:Log("ERROR in all-time catch-up: %s", tostring(res)) end
+            elseif name and not BB:IsMyName(name) and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then
+                changed = true
+            end
         end
     elseif kind == "HI" or kind == "WC" then
         if BB.Welcome then

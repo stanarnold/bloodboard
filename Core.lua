@@ -27,7 +27,7 @@ local DEFAULTS = {
     groupChat    = true,  -- also post my killing blows in party/raid chat when grouped
     kbOnly       = true,  -- announce only my killing blows (off = also HKs and assists)
     achievements = true,  -- multi-kill / streak / first blood / revenge callouts
-    achVoice     = true,  -- speak them (custom Sounds\*.ogg, else text-to-speech)
+    achVoice     = true,  -- speak them (the chosen voice pack, else text-to-speech)
     achScreen    = true,  -- show them in big text mid-screen
     honorOnly    = false, -- honor mode: count only kills that give honor
     roast        = true,  -- post a roast of myself at Bully / Spawn Camper / Landlord
@@ -448,6 +448,9 @@ end
 function BB:SetMyToday(kb, hk, as)
     local board = self:Board()
     local e = board[BB.Me()] or {}
+    BB.Boards:RaiseMyFloor("kb", kb - (e.kb or 0))
+    BB.Boards:RaiseMyFloor("hk", hk - (e.hk or 0))
+    BB.Boards:RaiseMyFloor("as", (as or 0) - (e.as or 0))
     e.kb, e.hk, e.as = kb, hk, as          -- keep the honor fields (hn, hkb) as they are
     board[BB.Me()] = e
 end
@@ -464,6 +467,8 @@ function BB:AddMyHonor(honor, honorKB)
     e.hn = (e.hn or 0) + (honor or 0)
     e.hkb = (e.hkb or 0) + (honorKB or 0)
     board[BB.Me()] = e
+    BB.Boards:RaiseMyFloor("hn", honor or 0)
+    BB.Boards:RaiseMyFloor("hkb", honorKB or 0)
     self.db.lifetime.hkb = (self.db.lifetime.hkb or 0) + (honorKB or 0)
     return e.hn, e.hkb
 end
@@ -1224,9 +1229,16 @@ function BB:OnPlayerDead()
         return
     end
     lastDeathEvent = now
-    if BB.Ach then pcall(BB.Ach.OnDeath, BB.Ach, nil) end   -- any death ends the kill streak
     local ok, why = self:InWorldPvP()
-    if not ok then self:Log("PLAYER_DEAD ignored: %s", tostring(why)) return end
+    if ok and IsInInstance() then ok, why = false, "instance" end   -- dungeons, raids, scenarios
+    -- Only an open-world death ends the kill streak: kills aren't counted in
+    -- instances, so dying in one (a dungeon wipe, a battleground) keeps it.
+    if not ok then
+        if (self.db.streak or 0) > 0 then self:Log("PLAYER_DEAD in %s: kill streak of %d kept", tostring(why), self.db.streak) end
+        self:Log("PLAYER_DEAD ignored: %s", tostring(why))
+        return
+    end
+    if BB.Ach then pcall(BB.Ach.OnDeath, BB.Ach, nil) end   -- an open-world death ends the kill streak
     local zone = self:Zone()
     -- Give the death recap a moment to fill in
     C_Timer.After(1, function()
@@ -1854,6 +1866,8 @@ local function OnEvent(_, event, ...)
         if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
         C_Timer.After(8, function()
             BB.Comm:RequestBoard(BB.Today())
+            -- the all-time board carries my own totals from any other computer I play on
+            BB:SafeSync(BB.Comm.RequestBoard, "ALL")
             BB:SafeSync(BB.Comm.SendLifetime)
             if BB.db.settings.dailyRecap then BB:ShowRecap() end
         end)
@@ -1945,7 +1959,7 @@ local function Help()
     print("  /bboard share        - toggle sharing your kills with the guild")
     print("  /bboard chat         - toggle posting your kills in guild chat")
     print("  /bboard rate <sec>   - minimum seconds between guild announcements (0-600, default 30)")
-    print("  /bboard voice ...    - achievement voice-over: on/off, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
+    print("  /bboard voice ...    - achievement voice-over: on/off, pack, test, cry, cries, male/female, set, list, volume, speed, screen, sounds")
     print("  /bboard eye ...      - targeted warning: on/off, sound, move, lock, reset")
     print("  /bboard honor        - honor mode: Honor board, announce only kills that give honor")
     print("  /bboard roast ...    - repeat-kill roasts: on/off, list, add, remove, restore, test")
@@ -2059,15 +2073,18 @@ SlashCmdList.BLOODBOARD = function(input)
         elseif sub2 == "screen" then
             s.achScreen = not s.achScreen
             BB:Print("On-screen achievement text: %s", s.achScreen and "|cff00ff00on|r" or "|cffff0000off|r")
+        elseif sub2 == "pack" or sub2 == "packs" then
+            BB.Voice:Command(rest)
         elseif sub2 == "sounds" then
-            BB:Print("Custom sounds go in Interface\\AddOns\\Bloodboard\\Sounds\\ as .ogg or .mp3 (restart WoW after adding):")
+            BB:Print("Voice pack: %s. Sound file names for a pack (.ogg or .mp3; restart WoW after adding):", BB.Voice:Describe())
             for _, e in ipairs(BB.Ach.ALL) do print("  " .. e.key .. "  -  " .. e.text) end
+            print("  Make your own pack: see VOICEPACKS.md on the Bloodboard GitHub page.")
         elseif tonumber(sub2) then
             s.voiceID = tonumber(sub2)
             BB:Print("Text-to-speech voice set to %d.", s.voiceID)
             BB.Ach:Test()
         else
-            BB:Print("/bboard voice [on|off|list|<number>|test [name|all]|cry|cries|male|female|set <callout> <cry>|volume 0-100|speed -10-10|screen|sounds]")
+            BB:Print("/bboard voice [on|off|pack [id]|list|<number>|test [name|all]|cry|cries|male|female|set <callout> <cry>|volume 0-100|speed -10-10|screen|sounds]")
         end
         BB:Refresh()
     elseif cmd == "rate" then

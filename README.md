@@ -55,7 +55,7 @@ Roast lines are editable like every other chat line; see **Chat lines** below.
 ### Voice and on-screen callouts
 Each callout shows in big text and is spoken aloud.
 
-- Each callout plays a sound file from the `Sounds` folder if one exists. Otherwise WoW's built-in text-to-speech reads it. `Sounds\README.txt` lists the file names.
+- Each callout plays a clip from the chosen **voice pack** if it has one. Otherwise WoW's built-in text-to-speech reads it. Voice packs are small add-ons of their own; pick one in Settings or with `/bboard voice pack`. [VOICEPACKS.md](VOICEPACKS.md) explains how to make one.
 - `/bboard voice` turns the voice on or off. The Settings tab also has this, plus a **Test** button.
 - `/bboard voice list` shows the text-to-speech voices, and `/bboard voice <number>` picks one.
 - `/bboard voice test <name>` plays a callout, for example `/bboard voice test triplekill`. `/bboard voice test all` plays every callout in a row.

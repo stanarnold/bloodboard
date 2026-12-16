@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Bloodboard Voice: My Pack
+## Notes: A voice pack for Bloodboard's kill callouts.
+## Author: Your Name
+## Version: 1.0
+## Dependencies: Bloodboard
+
+Pack.lua

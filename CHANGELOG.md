@@ -11,6 +11,9 @@
 
 ### Also new
 - **All-time board.** The Week tab switches between **This week** and **All time**.
+- **Voice packs.** Callouts can come from voice packs: small add-ons of their own, so a Bloodboard update never deletes them and you can share them. Pick one in Settings (the button on the Voice-over row) or with `/bboard voice pack`. VOICEPACKS.md on the GitHub page explains how to make one, with a template and a script that cuts clips out of one long recording. Files in the old `Bloodboard\Sounds` folder still play, as the **Sounds folder** pack.
+- **Dying in a dungeon or battleground keeps your kill streak.** Kills don't count in instances, so deaths there no longer end the streak. Only an open-world death does.
+- **Play on more than one computer.** Your all-time totals catch up from the guild when you log in. If you played the same character on another computer, your all-time board picks up the kills from there, and new kills count on top. Your kill log, streaks and Stats tab stay on the computer where they happened.
 - **Enemy tooltips.** Hover over an enemy player to see your record against them: kills each way, and where and when you last met.
 - **Guildmate tooltips.** Hover over anyone on the board to see their day, week and all-time numbers, best kill streak and Bloodboard version.
 - **Hot zone.** The Today board shows where the guild drew the most blood.

@@ -899,7 +899,13 @@ local GROUPS = {
     } },
     { title = "Alerts", options = {
         { label = "Voice-over for streaks and multi-kills", get = Flag("achVoice", true), set = SetFlag("achVoice", "Achievement voice-over"),
-          buttons = { { label = "Test", tip = "Play a sample callout", click = function() BB.Ach:Test() end } } },
+          buttons = { { label = function() return BB.Voice:Current().name end,
+                        tip = "Voice pack for the callouts. Click for the next one; packs are add-ons named Bloodboard_Voice_...",
+                        click = function()
+                            local p = BB.Voice:Cycle()
+                            if p then BB:Print("Voice pack: %s", BB.Voice:Describe(p)) end
+                        end },
+                      { label = "Test", tip = "Play a sample callout", click = function() BB.Ach:Test() end } } },
         { label = "Callouts on screen", get = Flag("achScreen", true), set = SetFlag("achScreen", "On-screen callouts") },
         { label = "Eye when enemies target me", get = Flag("targetWarn", true), set = function(on) BB.Targeted:SetEnabled(on) end,
           buttons = { { label = function() return BB.db.settings.eyeUnlocked and "Lock" or "Move" end,

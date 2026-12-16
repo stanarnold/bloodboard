@@ -8,3 +8,4 @@ manual-changelog:
 
 ignore:
   - assets
+  - voicepacks

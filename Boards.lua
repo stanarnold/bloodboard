@@ -120,8 +120,55 @@ function Boards:AllTimeMap()
             map[name] = m
         end
     end
+    local floor = BB.db.allTimeFloor and BB.db.allTimeFloor[me]
+    if floor then
+        local m = map[me] or { kb = 0, hk = 0, as = 0, hn = 0, hkb = 0 }
+        for _, k in ipairs(FIELDS) do m[k] = math.max(m[k], floor[k] or 0) end
+        map[me] = m
+    end
     if map[me] then map[me].best = BB.db.bestStreak or 0 end
     return map
+end
+
+-- Playing one character on more than one computer: each computer only adds up
+-- the kills it saw, but the guild remembers the all-time totals I sent from the
+-- other one. When the all-time board comes back with my row ahead of what this
+-- computer has, keep the guild's figure as a floor for my all-time row.
+-- New kills here raise the floor (RaiseMyFloor); my day boards catching up from
+-- the guild don't, so a kill is never counted twice.
+-- Returns true if anything changed.
+function Boards:CatchUpMine(kb, hk, as, hn, hkb, best)
+    local db, me = BB.db, BB.Me()
+    if not me then return false end
+    local vals = { kb = tonumber(kb) or 0, hk = tonumber(hk) or 0, as = tonumber(as) or 0,
+                   hn = tonumber(hn) or 0, hkb = tonumber(hkb) or 0 }
+    local cur = self:AllTimeMap()[me] or {}
+    db.allTimeFloor = db.allTimeFloor or {}
+    local floor = db.allTimeFloor[me] or {}
+    local changed = false
+    for _, k in ipairs(FIELDS) do
+        if vals[k] > (cur[k] or 0) then floor[k] = vals[k]; changed = true end
+    end
+    if changed then
+        db.allTimeFloor[me] = floor
+        BB:Log("All-time totals caught up from the guild: %d KBs (this computer had %d)", vals.kb, cur.kb or 0)
+        if vals.kb > (cur.kb or 0) then
+            BB:Print("Caught up your all-time totals from the guild: %d killing blows (this computer had %d).",
+                vals.kb, cur.kb or 0)
+        end
+    end
+    best = tonumber(best) or 0
+    if best > (db.bestStreak or 0) then db.bestStreak = best; changed = true end
+    return changed
+end
+
+-- A kill or honor counted on this computer also raises the caught-up floor,
+-- so it shows on top of the totals from my other computer.
+function Boards:RaiseMyFloor(field, delta)
+    local floors = BB.db.allTimeFloor
+    local floor = floors and floors[BB.Me()]
+    if not floor or not floor[field] or not delta or delta == 0 then return end
+    floor[field] = math.max(0, floor[field] + delta)
 end
 
 -- "Dec 7" from "2026-12-07"
