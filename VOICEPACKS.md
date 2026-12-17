@@ -8,7 +8,7 @@ A voice pack is a tiny add-on of its own, named `Bloodboard_Voice_<Something>`. 
 
 1. Copy the template folder `voicepacks/template/Bloodboard_Voice_MyPack` into `World of Warcraft\_forever_\Interface\AddOns\`.
 2. Rename the folder and its `.toc` file to match, e.g. `Bloodboard_Voice_Grimz` and `Bloodboard_Voice_Grimz.toc`. The two names must be identical, capitals and underscores included, or WoW won't load the pack.
-3. Open `Pack.lua` and change the `id`, `name` and `author`. Change the `Title` and `Author` lines in the `.toc` file too.
+3. Open `Pack.lua` and change the `id`, `name` and `author`. Change the `Title` and `Author` lines in the `.toc` file too. Leave the `IconTexture` line as it is: it shows Bloodboard's icon next to your pack in the AddOns list. To use your own, point it at a square `.tga` or `.blp` in your pack's folder instead.
 4. Put your clips in the `Sounds` folder, named after the callouts (`doublekill.ogg`, `firstblood.ogg`, …).
 5. Restart WoW, open Bloodboard's **Settings**, and click the voice pack button on the **Voice-over** row until your pack shows. Or type `/bboard voice pack grimz`.
 6. Type `/bboard voice test all` to hear every callout.

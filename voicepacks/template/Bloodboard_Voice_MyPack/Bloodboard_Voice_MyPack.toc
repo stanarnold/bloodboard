@@ -4,5 +4,6 @@
 ## Author: Your Name
 ## Version: 1.0
 ## Dependencies: Bloodboard
+## IconTexture: Interface\AddOns\Bloodboard\Media\icon
 
 Pack.lua
