@@ -1,4 +1,4 @@
-## Unreleased
+## Bloodboard 2.2.0
 
 ### New
 - **Click the eye to target.** When the targeted-warning eye shows, click it to target the player targeting you; with several, it picks whoever targeted you most recently. WoW only lets an add-on change what a click targets out of combat, so in a fight the click keeps the player it had when the fight started, and an eye that first appears mid-fight is a warning only until the fight ends. The tooltip says which player a click will target.
