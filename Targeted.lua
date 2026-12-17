@@ -1,6 +1,7 @@
 -- Bloodboard "targeted" warning: a small eye icon on screen while enemy
 -- players have you targeted, a count when there are several, a tooltip listing
--- them, and a soft ping when someone new targets you.
+-- them, and a soft ping when someone new targets you. Clicking the eye targets
+-- the newest of them (out of combat; see SyncButton).
 --
 -- Only enemies the client can see are checked: your target, focus, mouseover
 -- and every visible nameplate. Anyone out of nameplate range can't be seen.
@@ -28,13 +29,52 @@ local frame
 -- The icon
 -------------------------------------------------------------------------------
 
+-- Clicking the eye targets whoever is targeting you. Targeting is protected, so
+-- the click goes through a secure button laid over the eye. WoW freezes secure
+-- buttons in combat: Bloodboard can point it at a new player, show it or hide
+-- it only out of combat. In combat it keeps the player it had. The button is
+-- placed at the same spot as the eye but not anchored to it, so the eye itself
+-- stays free to show, hide and pulse in combat.
+local button            -- the secure button
+local syncPending       -- a change waited for combat to end
+local MakeButton
+
+local function Newest()
+    local best
+    for _, w in pairs(watchers) do
+        if w.tname and (not best or (w.since or 0) > (best.since or 0)) then best = w end
+    end
+    return best
+end
+
+local function SyncButton()
+    if InCombatLockdown() then syncPending = true; return end
+    if not button then return end
+    syncPending = false
+    local point, _, _, x, y = frame:GetPoint()
+    button:ClearAllPoints()
+    button:SetPoint(point or "CENTER", UIParent, point or "CENTER", x or 0, y or 220)
+    local s = BB.db.settings
+    local w = Newest()
+    if w and frame:IsShown() and s.targetWarn ~= false and not s.eyeUnlocked then
+        button:SetAttribute("macrotext1", "/targetexact " .. w.tname)
+        button.targetName, button.targetClass = w.name, w.class
+        button:Show()
+    else
+        button:SetAttribute("macrotext1", "")
+        button.targetName, button.targetClass = nil, nil
+        button:Hide()
+    end
+end
+
 local function SavePosition()
     local point, _, _, x, y = frame:GetPoint()
     BB.db.settings.eyePos = { point = point, x = x, y = y }
+    SyncButton()
 end
 
 local function ShowTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetOwner(frame or self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Targeting you", 1, 0.3, 0.3)
     local any = false
     for _, w in pairs(watchers) do
@@ -44,8 +84,37 @@ local function ShowTooltip(self)
         GameTooltip:AddLine(BB.Colorize(w.name or "?", w.class) .. "|cffaaaaaa" .. lvl .. " " .. cls .. "|r")
     end
     if not any then GameTooltip:AddLine("Nobody right now", 0.6, 0.6, 0.6) end
+    if any and not BB.db.settings.eyeUnlocked then
+        local tn = button and button:IsShown() and button.targetName
+        if tn and InCombatLockdown() then
+            GameTooltip:AddLine("Click: target " .. BB.Colorize(tn, button.targetClass) .. "|cff66ccff (locked in combat)|r", 0.4, 0.8, 1)
+        elseif tn then
+            GameTooltip:AddLine("Click: target " .. BB.Colorize(tn, button.targetClass), 0.4, 0.8, 1)
+        elseif InCombatLockdown() then
+            GameTooltip:AddLine("Can't click to target in combat", 0.6, 0.6, 0.6)
+        end
+    end
     GameTooltip:AddLine(BB.db.settings.eyeUnlocked and "Drag to move. /bboard eye lock when done." or "/bboard eye move to reposition", 0.5, 0.5, 0.5)
     GameTooltip:Show()
+end
+
+-- Secure frames can't be set up in combat; if the eye first appears mid-fight,
+-- the button waits for the fight to end.
+MakeButton = function()
+    if button or not frame then return end
+    if InCombatLockdown() then syncPending = true; return end
+    button = CreateFrame("Button", "BloodboardTargetedButton", UIParent, "SecureActionButtonTemplate")
+    button:SetSize(40, 40)
+    button:SetFrameStrata("HIGH")
+    button:SetFrameLevel(frame:GetFrameLevel() + 5)
+    -- Both up and down: newer clients act on one of them (by the
+    -- ActionButtonUseKeyDown setting), older ones on each; targeting twice is harmless.
+    button:RegisterForClicks("AnyUp", "AnyDown")
+    button:SetAttribute("type1", "macro")
+    button:SetAttribute("macrotext1", "")
+    button:SetScript("OnEnter", function(self) if frame:IsShown() then ShowTooltip(self) end end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:Hide()
 end
 
 local function Build()
@@ -89,6 +158,8 @@ local function Build()
     frame:SetScript("OnEnter", ShowTooltip)
     frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
     frame:Hide()
+
+    MakeButton()
 end
 
 local function Refresh(newcomer)
@@ -96,12 +167,23 @@ local function Refresh(newcomer)
     local n = 0
     for _ in pairs(watchers) do n = n + 1 end
     local unlocked = BB.db.settings.eyeUnlocked
-    if n == 0 and not unlocked then frame:Hide() return end
-    frame.count:SetText(n > 1 and n or "")
-    frame.icon:SetDesaturated(n == 0)   -- grey while you're positioning it with nobody targeting
-    frame:Show()
-    if newcomer then frame.pulse:Play() end
+    if n == 0 and not unlocked then
+        frame:Hide()
+    else
+        frame.count:SetText(n > 1 and n or "")
+        frame.icon:SetDesaturated(n == 0)   -- grey while you're positioning it with nobody targeting
+        frame:Show()
+        if newcomer then frame.pulse:Play() end
+    end
+    SyncButton()
 end
+
+-- Catch up on whatever changed while combat froze the button.
+local combatWatch = CreateFrame("Frame")
+combatWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+combatWatch:SetScript("OnEvent", function()
+    if syncPending and frame then pcall(MakeButton); pcall(SyncButton) end
+end)
 
 -------------------------------------------------------------------------------
 -- Scanning
@@ -122,7 +204,14 @@ local function Check(unit, seen)
         full = safe(full)
         if type(full) == "string" and full ~= "" then name = full end
     end
-    seen[g] = { name = BB.Norm(name) or name, class = safe(classFile), level = safe(UnitLevel(unit)) }
+    -- The name /targetexact needs: "Name" on your realm, "Name-Realm" otherwise.
+    local short, realm = UnitName(unit)
+    short, realm = safe(short), safe(realm)
+    local tname
+    if type(short) == "string" and short ~= "" then
+        tname = (type(realm) == "string" and realm ~= "") and (short .. "-" .. realm) or short
+    end
+    seen[g] = { name = BB.Norm(name) or name, class = safe(classFile), level = safe(UnitLevel(unit)), tname = tname }
 end
 
 local scanUnits = { "target", "focus", "mouseover" }
@@ -142,6 +231,7 @@ function T:Scan()
 
     local now, newcomer = GetTime(), false
     for guid, w in pairs(seen) do
+        w.since = watchers[guid] and watchers[guid].since or now
         if not watchers[guid] then
             if not lastSeen[guid] or now - lastSeen[guid] > FORGET_SAME then
                 newcomer = true
@@ -195,6 +285,7 @@ function T:Command(arg)
         BB:Print("Targeted warning sound: %s", s.targetSound and "|cff00ff00on|r" or "|cffff0000off|r")
         if s.targetSound then pcall(PlaySound, PING, "SFX") end
     elseif arg == "move" or arg == "unlock" then
+        if InCombatLockdown() then BB:Print("Can't move the eye in combat. Try again after the fight.") return end
         s.eyeUnlocked = true
         Refresh(false)
         BB:Print("Drag the eye where you want it, then type |cffffd100/bboard eye lock|r.")
@@ -207,6 +298,7 @@ function T:Command(arg)
         Build()
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 220)
+        SyncButton()
         BB:Print("Eye moved back to its default spot.")
     else
         BB:Print("/bboard eye [on|off|sound|move|lock|reset]")
