@@ -1,4 +1,4 @@
-## Unreleased
+## Bloodboard 2.3.0
 
 ### New
 - **`/bboard purge`** lists the players on your boards who aren't in your guild and shows what each one has: day boards, the all-time board, feed lines. `/bboard purge confirm` removes them. This is the same cleanup that runs on its own when the roster loads, and it has the same safety checks. If a check fails, it says which one and how to fix it, for example by ticking "Show Offline Members".
