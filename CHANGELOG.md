@@ -1,3 +1,16 @@
+## Unreleased
+
+### New
+- **`/bboard purge`** lists the players on your boards who aren't in your guild and shows what each one has: day boards, the all-time board, feed lines. `/bboard purge confirm` removes them. This is the same cleanup that runs on its own when the roster loads, and it has the same safety checks. If a check fails, it says which one and how to fix it, for example by ticking "Show Offline Members".
+
+### Fixed
+- **Each guild sees only its own boards.** Bloodboard saves its data per account, so a player who left your guild, or has an alt in another guild, carried your guild's boards into their new guild, and sync spread them there. Daily boards, the all-time board, the kill feed and bounties are now kept separately for each guild, and only the current guild's are shown and shared. A character in a different guild starts with an empty board there.
+- **Players from other guilds are removed from your boards.** Once your guild roster has loaded, anyone who has never been on it (and never synced with your guild) is dropped from the boards, and sync from older Bloodboard versions can't add them back. Guildmates who leave later keep their records.
+
+### Notes
+- On updating, your existing boards go to the guild of the first character you log in with that's in a guild.
+- Your own kill log, lifetime totals, streaks, rivals and settings are still shared by all your characters.
+
 ## Bloodboard 2.2.0
 
 ### New

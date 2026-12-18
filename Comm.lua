@@ -208,6 +208,7 @@ function Comm:OnMessage(prefix, msg, channel, sender)
     Comm.peers = Comm.peers or {}
     Comm.peers[sender] = GetTime()
     Comm.lastRecv = GetServerTime()
+    if BB.Guilds then BB.Guilds:NoteSender(sender) end   -- sent on the guild channel: one of ours
 
     local f = split(msg)
     local kind, proto, day = f[1], tonumber(f[2]), f[3]
@@ -231,7 +232,8 @@ function Comm:OnMessage(prefix, msg, channel, sender)
                 -- Only an exact match: a loose one once mixed up guildmates with me.
                 local ok, res = pcall(BB.Boards.CatchUpMine, BB.Boards, kb, hk, as, hn, hkb, best)
                 if ok then changed = res or changed else BB:Log("ERROR in all-time catch-up: %s", tostring(res)) end
-            elseif name and not BB:IsMyName(name) and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then
+            elseif name and not BB:IsMyName(name) and BB.Guilds:Accepts(name)
+                and BB.Boards:MergeAllTime(name, kb, hk, as, hn, hkb, best) then
                 changed = true
             end
         end
@@ -264,13 +266,14 @@ function Comm:OnMessage(prefix, msg, channel, sender)
     elseif kind == "BH" then
         for entry in (f[4] or ""):gmatch("[^,]+") do
             local name, hn, hkb = entry:match("^([^:]+):(%d+):(%d+)$")
-            if name and BB:MergeHonor(day, name, hn, hkb) then changed = true end
+            if name and BB.Guilds:Accepts(name) and BB:MergeHonor(day, name, hn, hkb) then changed = true end
         end
     elseif kind == "B" then
         lastBoardSeen[day] = GetTime()
         for entry in (f[4] or ""):gmatch("[^,]+") do
             local name, kb, hk, as = entry:match("^([^:]+):(%d+):(%d+):?(%d*)$")
-            if name then
+            -- players from other guilds, carried in by an older Bloodboard, stay out
+            if name and BB.Guilds:Accepts(name) then
                 if BB:Merge(day, name, kb, hk, as) then changed = true end
             end
         end

@@ -277,14 +277,14 @@ function BB:InitDB()
         db.settings.guildChat = true
         db.settingsVersion = 2
     end
-    db.days     = db.days or {}
     db.log      = db.log or {}
-    db.feed     = db.feed or {}
     db.lifetime = db.lifetime or { kb = 0, hk = 0 }
     db.classes  = db.classes or {}
     db.debugLog = db.debugLog or {}
     db.selfAliases = db.selfAliases or {}
-    self.db = db
+    -- Boards, feed and bounties are kept per guild (Guilds.lua); BB.db reads them
+    -- from the current guild and everything else from BloodboardDB.
+    self.db = BB.Guilds:Attach(db)
     if not db.rivals then
         -- First run with head-to-head records: build them from the kill and death logs
         db.rivals = {}
@@ -1278,12 +1278,22 @@ end
 
 function BB:ScanRoster()
     if not IsInGuild() then return end
-    local n = GetNumGuildMembers()
+    local n, online1, online2 = GetNumGuildMembers()
+    local names = {}
     for i = 1, n do
         local name, _, _, _, _, _, _, _, _, _, classFile = GetGuildRosterInfo(i)
-        if name and not issecret(name) and classFile then
-            self.db.classes[BB.Norm(name)] = classFile
+        if name and not issecret(name) then
+            local norm = BB.Norm(name)
+            if norm then
+                names[#names + 1] = norm
+                if classFile then self.db.classes[norm] = classFile end
+            end
         end
+    end
+    local online = math.max(tonumber(online1) or 0, tonumber(online2) or 0)
+    if BB.Guilds then
+        local ok, err = pcall(BB.Guilds.OnRoster, BB.Guilds, names, online)
+        if not ok then BB:Log("ERROR in roster check: %s", tostring(err)) end
     end
     self:Refresh()
 end
@@ -1865,11 +1875,14 @@ local function OnEvent(_, event, ...)
         BB:SafeCall("all-time seed", BB.Boards.SeedArchive, BB.Boards)
         if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() end
         C_Timer.After(8, function()
-            BB.Comm:RequestBoard(BB.Today())
-            -- the all-time board carries my own totals from any other computer I play on
-            BB:SafeSync(BB.Comm.RequestBoard, "ALL")
-            BB:SafeSync(BB.Comm.SendLifetime)
-            if BB.db.settings.dailyRecap then BB:ShowRecap() end
+            -- wait for the game to say which guild this is, so the right boards are synced
+            BB.Guilds:WhenKnown(function()
+                BB:SafeSync(BB.Comm.RequestBoard, BB.Today())
+                -- the all-time board carries my own totals from any other computer I play on
+                BB:SafeSync(BB.Comm.RequestBoard, "ALL")
+                BB:SafeSync(BB.Comm.SendLifetime)
+                if BB.db.settings.dailyRecap then BB:ShowRecap() end
+            end)
         end)
     elseif event == "PARTY_KILL" then
         BB:OnPartyKill(...)
@@ -1975,6 +1988,7 @@ local function Help()
     print("  /bboard status       - check whether kills count in this zone")
     print("  /bboard log [n]      - show the last n diagnostic log lines (default 20)")
     print("  /bboard feed         - toggle printing guildmates' kills in chat")
+    print("  /bboard purge        - list players from other guilds on your boards (purge confirm removes them)")
     print("  /bboard stats        - your kills, deaths and K/D (opens the stats panel)")
 end
 
@@ -2098,6 +2112,8 @@ SlashCmdList.BLOODBOARD = function(input)
         BB:SetKBOnly(not s.kbOnly)
     elseif cmd == "party" or cmd == "raid" or cmd == "group" then
         BB:SetGroupChat(not s.groupChat)
+    elseif cmd == "purge" then
+        BB.Guilds:PurgeCommand(arg)
     else
         Help()
     end
